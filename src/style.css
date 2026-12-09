@@ -80,26 +80,26 @@ header > .icon {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  [data-hero-intro] {
+    --hero-intro-duration: 1.25s;
+  }
+
   [data-hero-intro] .hero-shot {
-    animation: sculpture-pullback 1.7s cubic-bezier(.56, .06, .19, 1) both;
+    animation: sculpture-pullback var(--hero-intro-duration) cubic-bezier(.46, .04, .17, 1) both;
   }
 
   [data-hero-intro] .hero::after {
-    animation: hero-shade-in 1.05s ease-out .34s both;
+    animation: hero-shade-in calc(var(--hero-intro-duration) * .62) ease-out
+      calc(var(--hero-intro-duration) * .2) both;
   }
 
-  [data-hero-intro] > header,
+  [data-hero-intro] > header > :is(.brand, .icon),
   [data-hero-intro] .hero-copy,
   [data-hero-intro] .hero .vertical {
-    animation: hero-interface-in .98s cubic-bezier(.2, .68, .22, 1) .55s both;
+    transform-origin: center;
+    animation: hero-interface-in calc(var(--hero-intro-duration) * .57) cubic-bezier(.46, .04, .17, 1)
+      calc(var(--hero-intro-duration) * .32) both;
   }
-
-  [data-hero-intro] > header {
-    --hero-interface-y: -14px;
-    animation-delay: .49s;
-  }
-
-  [data-hero-intro] .hero .vertical { animation-delay: .67s; }
 
   @keyframes sculpture-pullback {
     0%, 16% {
@@ -118,12 +118,13 @@ header > .icon {
     from {
       opacity: 0;
       pointer-events: none;
-      transform: perspective(900px) translate3d(0, var(--hero-interface-y, 20px), -145px);
+      transform: perspective(1000px) translateZ(130px);
     }
+    30% { opacity: .68; }
     to {
       opacity: 1;
       pointer-events: auto;
-      transform: perspective(900px) translate3d(0, 0, 0);
+      transform: perspective(1000px) translateZ(0);
     }
   }
 }
