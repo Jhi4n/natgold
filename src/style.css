@@ -101,6 +101,22 @@ header > .icon {
       calc(var(--hero-intro-duration) * .32) both;
   }
 
+  @media (max-width: 759px) {
+    [data-hero-intro] > header > :is(.brand, .icon),
+    [data-hero-intro] .hero-copy,
+    [data-hero-intro] .hero .vertical {
+      transform-origin: center -40px;
+      animation-duration: calc(var(--hero-intro-duration) * .64);
+      animation-delay: calc(var(--hero-intro-duration) * .3);
+    }
+
+    [data-hero-intro] .hero-copy {
+      /* A higher perspective origin draws the copy upward as it recedes. */
+      --hero-interface-depth: 120px;
+      transform-origin: center -110%;
+    }
+  }
+
   @keyframes sculpture-pullback {
     0%, 16% {
       transform: translate(calc(50% - var(--sculpture-x)), calc(43% - var(--sculpture-y)))
@@ -118,7 +134,7 @@ header > .icon {
     from {
       opacity: 0;
       pointer-events: none;
-      transform: perspective(1000px) translateZ(130px);
+      transform: perspective(1000px) translateZ(var(--hero-interface-depth, 130px));
     }
     30% { opacity: .68; }
     to {
