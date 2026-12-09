@@ -21,6 +21,10 @@ function App(){const root=useRef<HTMLDivElement>(null);const[menu,setMenu]=useSt
 const [barber, setBarber] = useState(automatic);
 const [confirmedBarber, setConfirmedBarber] = useState('');
 const [pastHero, setPastHero] = useState(false);
+const [heroIntro, setHeroIntro] = useState(() => (
+  window.matchMedia('(prefers-reduced-motion: no-preference)').matches &&
+  window.scrollY <= 1 && (!window.location.hash || window.location.hash === '#inicio')
+));
 const highlights = useHighlights();
 const [offerId, setOfferId] = useState<string | null>(null);
 const bookingOffer = highlights.offers.find(offer => offer.id === offerId && offer.service === service);
@@ -41,7 +45,23 @@ useEffect(() => {
   observer.observe(hero);
   return () => observer.disconnect();
 }, []);
-useEffect(()=>{const mm=gsap.matchMedia();mm.add('(prefers-reduced-motion: no-preference)',()=>{gsap.from('.hero-copy > *',{y:30,opacity:0,stagger:.12,duration:.85});gsap.to('.hero-art',{yPercent:18,scale:1.09,scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:true}});gsap.utils.toArray<HTMLElement>('.reveal').forEach(el=>gsap.from(el,{opacity:0,y:26,duration:.75,scrollTrigger:{trigger:el,start:'top 92%',once:true}}));});return()=>mm.revert()},[]);
+useEffect(() => {
+  const mm = gsap.matchMedia();
+  mm.add('(prefers-reduced-motion: no-preference)', () => {
+    gsap.to('.hero-art', {
+      yPercent: 18,
+      scale: 1.09,
+      scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
+    });
+    gsap.utils.toArray<HTMLElement>('.reveal').forEach(el => gsap.from(el, {
+      opacity: 0,
+      y: 26,
+      duration: .75,
+      scrollTrigger: { trigger: el, start: 'top 92%', once: true },
+    }));
+  });
+  return () => mm.revert();
+}, []);
 const go=(id:string)=>{setMenu(false);document.getElementById(id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};const reserve=(id:number, offer:string|null=null)=>{setOfferId(offer);setService(id);setStep(0);setMessage('');go('reserva')};const toggle=(s:string)=>setFav(f=>f.includes(s)?f.filter(x=>x!==s):[...f,s]);function availableBarber(time: string, reservations: string[]) {
   const key = date + ' ' + time;
   if (!slots.includes(time) || !(new Date(date + 'T' + time) > new Date()) || reservations.includes(key)) return undefined;
@@ -71,7 +91,30 @@ function confirm() {
   setMessage('');
   setStep(bookingSteps.length);
 }
-return <div ref={root}><header><a href="#inicio" className="brand">NAT<span>GOLD</span><small>BARBERSHOP / EC</small></a><button className="icon" aria-label={menu?'Cerrar menú':'Abrir menú'} aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>{menu&&<nav>{[['servicios','Servicios'],['videos','Desde la silla'],['estilos','Encuentra tu estilo'],['ambiente','El ambiente'],['ofertas','Ofertas activas'],['reserva','Reservas']].map(([id,label])=><button key={id} onClick={()=>go(id)}>{label}<ArrowUpRight size={16}/></button>)}</nav>}</header><main><section id="inicio" className="hero"><div className="hero-art"/><div className="hero-copy"><div className="eyebrow">EST. NATGOLD / CULTURA DE CORTE</div><h1>EL ESTILO<br/>SE <em>ESCULPE.</em></h1><p>Más que una barbería. Es tu estilo.<br/>Cortes que hablan por ti.</p><button className="gold" onClick={()=>go('reserva')}>RESERVA TU CITA <ArrowUpRight/></button><button className="discover" onClick={()=>go('servicios')}><ArrowDown size={16}/> DESCUBRE NATGOLD</button></div><span className="vertical">THE ART OF THE CUT / 01</span></section>
+return <div ref={root} data-hero-intro={heroIntro ? '' : undefined}
+  onFocusCapture={heroIntro ? () => setHeroIntro(false) : undefined}>
+  <header>
+    <a href="#inicio" className="brand">NAT<span>GOLD</span><small>BARBERSHOP / EC</small></a>
+    <button className="icon" aria-label={menu?'Cerrar menú':'Abrir menú'} aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
+    {menu && <nav>{[['servicios','Servicios'],['videos','Desde la silla'],['estilos','Encuentra tu estilo'],['ambiente','El ambiente'],['ofertas','Ofertas activas'],['reserva','Reservas']].map(([id,label])=><button key={id} onClick={()=>go(id)}>{label}<ArrowUpRight size={16}/></button>)}</nav>}
+  </header>
+  <main>
+    <section id="inicio" className="hero">
+      <div className="hero-art" aria-hidden="true">
+        <div className="hero-shot" onAnimationEnd={() => setHeroIntro(false)}>
+          <img src="/sculpture.png" alt="" width={735} height={491} fetchPriority="high"
+            onError={() => setHeroIntro(false)}/>
+        </div>
+      </div>
+      <div className="hero-copy">
+        <div className="eyebrow">EST. NATGOLD / CULTURA DE CORTE</div>
+        <h1>EL ESTILO<br/>SE <em>ESCULPE.</em></h1>
+        <p>Más que una barbería. Es tu estilo.<br/>Cortes que hablan por ti.</p>
+        <button className="gold" onClick={()=>go('reserva')}>RESERVA TU CITA <ArrowUpRight/></button>
+        <button className="discover" onClick={()=>go('servicios')}><ArrowDown size={16}/> DESCUBRE NATGOLD</button>
+      </div>
+      <span className="vertical">THE ART OF THE CUT / 01</span>
+    </section>
 <section id="servicios"><div className="reveal"><div className="eyebrow">01 / EL OFICIO</div><h2>PRECISIÓN.<br/><em>ACTITUD.</em></h2><p>Elige cómo quieres llevar tu estilo.</p></div><div className="rail">{services.map(s=><motion.article whileTap={{scale:.98}} className="service" key={s.id}><div className="service-media"><img src={`/services/${s.image}.jpg`} alt="" loading="lazy" decoding="async"/><span className="index">0{s.id+1}</span></div><div className="service-copy"><h3>{s.name}</h3><p>{s.desc}</p><small>{s.duration} min estimados · {s.price===null?'Precio por confirmar':`$${s.price}`}</small><button className="outline" onClick={()=>reserve(s.id)}>Elegir servicio <ArrowUpRight size={16}/></button></div></motion.article>)}</div></section>
 <FromTheChair videos={highlights.videos} featured={highlights.featured} onReserve={reserve}/>
 <StyleFinder favorites={fav} onToggle={toggle}/>
