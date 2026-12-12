@@ -94,11 +94,19 @@ function campaignTimestamp(local: string) {
   return local ? new Date(`${local}-05:00`).toISOString() : null;
 }
 
+const campaignStatusLabels = {
+  draft: 'Borrador pendiente de aprobación',
+  paused: 'Pausada',
+  ended: 'Finalizada',
+  scheduled: 'Programada',
+  active: 'Activa',
+};
+
 function campaignStatus(campaign: VisitCampaign) {
-  if (!campaign.approved_at) return campaign.published_at ? 'Pausada' : 'Borrador pendiente de aprobación';
-  if (campaign.ends_at && Date.parse(campaign.ends_at) <= Date.now()) return 'Finalizada';
-  if (campaign.starts_at && Date.parse(campaign.starts_at) > Date.now()) return 'Programada';
-  return 'Activa';
+  if (!campaign.approved_at) return campaign.published_at ? 'paused' : 'draft';
+  if (campaign.ends_at && Date.parse(campaign.ends_at) <= Date.now()) return 'ended';
+  if (campaign.starts_at && Date.parse(campaign.starts_at) > Date.now()) return 'scheduled';
+  return 'active';
 }
 
 function CampaignMetrics({ counts }: { counts: VisitMetrics }) {
@@ -107,14 +115,17 @@ function CampaignMetrics({ counts }: { counts: VisitMetrics }) {
   ))}</dl>;
 }
 
+type CampaignArea = 'load' | 'publication' | 'draft' | 'measurement';
+
 export function VisitCampaignPanel() {
   const [campaign, setCampaign] = useState<VisitCampaign | null>(null);
   const [metrics, setMetrics] = useState<[VisitMetrics, VisitMetrics] | null>(null);
-  const [message, setMessage] = useState('Cargando campaña…');
+  const [notice, setNotice] = useState<{ area: CampaignArea; text: string }>({ area: 'load', text: 'Cargando campaña…' });
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [metricsError, setMetricsError] = useState(false);
   const pendingRedemption = useRef<{ campaignId: string; id: string } | null>(null);
+  const draftTitle = useRef<HTMLHeadingElement>(null);
   const campaignId = campaign?.campaign_id;
 
   useEffect(() => {
@@ -122,8 +133,10 @@ export function VisitCampaignPanel() {
     readVisitCampaign().then(current => {
       if (!mounted) return;
       setCampaign(current);
-      setMessage(current ? '' : 'No se pudo cargar la campaña.');
-    }).catch(() => { if (mounted) setMessage('No se pudo cargar la campaña.'); });
+      if (!current) setNotice({ area: 'load', text: 'No se pudo cargar la campaña.' });
+    }).catch(() => {
+      if (mounted) setNotice({ area: 'load', text: 'No se pudo cargar la campaña.' });
+    });
     return () => { mounted = false; };
   }, []);
 
@@ -138,20 +151,22 @@ export function VisitCampaignPanel() {
     return () => { mounted = false; };
   }, [campaignId]);
 
-  async function applyChange(action: () => Promise<VisitCampaign | null>, confirmation: string) {
+  async function applyChange(area: 'publication' | 'draft', action: () => Promise<VisitCampaign | null>, confirmation: string) {
     if (busy) return;
     setBusy(true);
+    setNotice({ area, text: 'Guardando…' });
     try {
       const updated = await action();
       if (!updated) {
-        setMessage('La campaña cambió en otra sesión. Recarga el panel antes de seguir.');
+        setNotice({ area, text: 'La campaña cambió en otra sesión. Recarga el panel antes de seguir.' });
         return;
       }
       setCampaign(updated);
       setDirty(false);
-      setMessage(confirmation);
+      setNotice({ area, text: confirmation });
+      if (area === 'draft') draftTitle.current?.focus({ preventScroll: true });
     } catch {
-      setMessage('No se pudo guardar el cambio. Inténtalo de nuevo.');
+      setNotice({ area, text: 'No se pudo guardar el cambio. Inténtalo de nuevo.' });
     } finally {
       setBusy(false);
     }
@@ -166,33 +181,34 @@ export function VisitCampaignPanel() {
     const starts = String(fields.get('starts') ?? '');
     const ends = String(fields.get('ends') ?? '');
     if (!title || !description || (starts && ends && ends <= starts)) {
-      setMessage('Completa el título y el texto. El fin debe ser posterior al inicio.');
+      setNotice({ area: 'draft', text: 'Completa el título y el texto. El fin debe ser posterior al inicio.' });
       return;
     }
     if (title === campaign.title && description === campaign.description
         && starts === localCampaignDate(campaign.starts_at) && ends === localCampaignDate(campaign.ends_at)) {
       setDirty(false);
-      setMessage('El borrador está al día.');
+      setNotice({ area: 'draft', text: 'El borrador está al día.' });
       return;
     }
     const draft = { title, description, starts_at: campaignTimestamp(starts), ends_at: campaignTimestamp(ends) };
-    void applyChange(() => saveVisitCampaign(campaign.revision, draft), 'Borrador guardado. Puedes aprobarlo para publicarlo.');
+    void applyChange('draft', () => saveVisitCampaign(campaign.revision, draft), 'Borrador guardado. Puedes aprobarlo para publicarlo.');
   }
 
   async function addRedemption() {
     if (!campaignId || busy) return;
     setBusy(true);
+    setNotice({ area: 'measurement', text: 'Registrando asesoría…' });
     try {
       if (pendingRedemption.current?.campaignId !== campaignId) {
         pendingRedemption.current = { campaignId, id: crypto.randomUUID() };
       }
       const saved = await recordVisitRedemption(campaignId, pendingRedemption.current.id);
       if (!saved) {
-        setMessage('La campaña no admite registros en este momento.');
+        setNotice({ area: 'measurement', text: 'La campaña no admite registros en este momento.' });
         return;
       }
       pendingRedemption.current = null;
-      setMessage('Asesoría presencial registrada.');
+      setNotice({ area: 'measurement', text: 'Asesoría presencial registrada.' });
       try {
         setMetrics(await readVisitMetricSummary(campaignId));
         setMetricsError(false);
@@ -200,51 +216,84 @@ export function VisitCampaignPanel() {
         setMetricsError(true);
       }
     } catch {
-      setMessage('No se pudo confirmar el registro. Vuelve a intentarlo.');
+      setNotice({ area: 'measurement', text: 'No se pudo confirmar el registro. Vuelve a intentarlo.' });
     } finally {
       setBusy(false);
     }
   }
 
-  const ended = campaign?.ends_at && Date.parse(campaign.ends_at) <= Date.now();
-  const canRecord = campaign?.published_at && (!campaign.starts_at || Date.parse(campaign.starts_at) <= Date.now());
+  if (!campaign) return <p className="visit-editor-card" role="status">{notice.text}</p>;
+
+  const status = campaignStatus(campaign);
+  const endDatePassed = !!campaign.ends_at && Date.parse(campaign.ends_at) <= Date.now();
+  const canRecord = campaign.published_at && (!campaign.starts_at || Date.parse(campaign.starts_at) <= Date.now());
+  const publicationHint = dirty ? 'Guarda los cambios del borrador para continuar.'
+    : endDatePassed && !campaign.approved_at ? 'Actualiza la vigencia para publicar la campaña.'
+      : status === 'scheduled' ? 'Se mostrará en el sitio cuando empiece la vigencia.'
+        : status === 'draft' ? 'Aprueba el borrador para mostrarlo en el sitio.' : '';
 
   return (
-    <section className="visit-editor" aria-labelledby="visit-editor-title">
-      <h2 id="visit-editor-title">Campaña Visítanos</h2>
-      {campaign && <>
-        <p>Estado <strong>{campaignStatus(campaign)}</strong></p>
-        <form key={campaign.revision} className="panel-form" onSubmit={saveDraft} onChange={() => setDirty(true)}>
-          <fieldset disabled={busy}>
-            <label>Título<input name="title" required maxLength={120} defaultValue={campaign.title}/></label>
-            <label>Texto<textarea name="description" required maxLength={500} defaultValue={campaign.description}/></label>
-            <label>Inicio opcional, hora de Ecuador<input type="datetime-local" name="starts" defaultValue={localCampaignDate(campaign.starts_at)}/></label>
-            <label>Fin opcional, hora de Ecuador<input type="datetime-local" name="ends" defaultValue={localCampaignDate(campaign.ends_at)}/></label>
-            <button className="outline" disabled={!dirty}>Guardar borrador</button>
-            <small>Guardar cambios deja la campaña pendiente de aprobación y abre una nueva medición.</small>
-          </fieldset>
-        </form>
-        <button type="button" className="gold" disabled={busy || dirty || (!campaign.approved_at && !!ended)}
-          onClick={() => void applyChange(
+    <div className="visit-editor">
+      <section className="visit-editor-card visit-publication" aria-labelledby="visit-publication-title">
+        <div>
+          <div className="visit-publication-status">
+            <h2 id="visit-publication-title">Publicación</h2>
+            <strong className="visit-status" data-state={status}>{campaignStatusLabels[status]}</strong>
+          </div>
+          {publicationHint && <p className="visit-editor-note" id="visit-publication-hint">{publicationHint}</p>}
+        </div>
+        <button type="button" className={campaign.approved_at ? 'visit-button' : 'visit-button visit-button-primary'}
+          disabled={busy || dirty || (!campaign.approved_at && endDatePassed)}
+          aria-describedby={publicationHint ? 'visit-publication-hint' : undefined}
+          onClick={() => void applyChange('publication',
             () => setVisitCampaignApproval(campaign.revision, !campaign.approved_at),
             campaign.approved_at ? 'Campaña pausada.' : 'Campaña aprobada. Se mostrará durante las fechas configuradas.',
           )}>
           {campaign.approved_at ? 'Pausar campaña' : 'Aprobar y publicar campaña'}
         </button>
-        <h3>Medición de esta versión</h3>
-        <p>Las vistas y los clics se cuentan una vez por sesión del navegador. Registra aquí las asesorías presenciales de visitantes que mencionaron la web.</p>
-        {metricsError ? <p>No se pudieron cargar las métricas. Recarga el panel.</p> : metrics && <>
-          <CampaignMetrics counts={metrics[0]}/>
-          <details className="visit-history">
-            <summary>Totales de todas las versiones</summary>
-            <CampaignMetrics counts={metrics[1]}/>
-          </details>
-        </>}
-        {canRecord && <button type="button" className="outline" disabled={busy} onClick={() => void addRedemption()}>
-          Registrar una asesoría presencial
-        </button>}
-      </>}
-      <p role="status">{message}</p>
-    </section>
+        <p className="visit-feedback" role="status">{notice.area === 'publication' ? notice.text : ''}</p>
+      </section>
+
+      <section className="visit-editor-card visit-draft" aria-labelledby="visit-draft-title">
+        <h2 id="visit-draft-title" ref={draftTitle} tabIndex={-1}>Texto y vigencia</h2>
+        <form key={campaign.revision} className="visit-editor-form" onSubmit={saveDraft} onChange={() => setDirty(true)}>
+          <fieldset disabled={busy}>
+            <label>Título<input name="title" required maxLength={120} defaultValue={campaign.title}/></label>
+            <label>Texto<textarea name="description" required maxLength={500} rows={4} defaultValue={campaign.description}/></label>
+            <p className="visit-editor-note" id="visit-date-note">La vigencia es opcional. Las fechas se ingresan en hora de Ecuador.</p>
+            <div className="visit-dates">
+              <label>Inicio<input type="datetime-local" name="starts" aria-describedby="visit-date-note"
+                defaultValue={localCampaignDate(campaign.starts_at)}/></label>
+              <label>Fin<input type="datetime-local" name="ends" aria-describedby="visit-date-note"
+                defaultValue={localCampaignDate(campaign.ends_at)}/></label>
+            </div>
+            <div className="visit-editor-actions">
+              <button className="visit-button visit-button-primary" disabled={!dirty}>Guardar borrador</button>
+              <small>Guardar crea una nueva versión que requiere aprobación.</small>
+            </div>
+          </fieldset>
+        </form>
+        <p className="visit-feedback" role="status">{notice.area === 'draft' ? notice.text : ''}</p>
+      </section>
+
+      <section className="visit-editor-card visit-measurement" aria-labelledby="visit-measurement-title">
+        <h2 id="visit-measurement-title">Medición de esta versión</h2>
+        {metricsError ? <p className="visit-editor-note" role="status">No se pudieron cargar las métricas. Recarga el panel.</p>
+          : metrics ? <CampaignMetrics counts={metrics[0]}/>
+            : <p className="visit-editor-note" role="status">Cargando métricas…</p>}
+        <p className="visit-editor-note">Las vistas y los clics se cuentan una vez por sesión del navegador.</p>
+        {canRecord && <div className="visit-redemption">
+          <p className="visit-editor-note">Registra las asesorías de visitantes que mencionaron la web.</p>
+          <button type="button" className="visit-button" disabled={busy} onClick={() => void addRedemption()}>
+            Registrar una asesoría presencial
+          </button>
+        </div>}
+        <p className="visit-feedback" role="status">{notice.area === 'measurement' ? notice.text : ''}</p>
+        {!metricsError && metrics && <details className="visit-history">
+          <summary>Totales de todas las versiones</summary>
+          <CampaignMetrics counts={metrics[1]}/>
+        </details>}
+      </section>
+    </div>
   );
 }

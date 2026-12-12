@@ -1,46 +1,199 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { VisitCampaignPanel } from './Visit';
-import { canManageVisitCampaign } from './visitCampaign';
+import {
+  ArrowRight, ArrowUpRight, ChartColumn, CircleAlert, ClipboardList, Eye, EyeOff, LayoutGrid,
+  LoaderCircle, LockKeyhole, LogOut, Megaphone, Scissors,
+} from 'lucide-react';
+import { ContentEditor } from './ContentEditor';
 import { ReceptionPanel } from './ReceptionPanel';
+import { VisitCampaignPanel } from './Visit';
+import { supabase } from './content';
 import { canAccessReception } from './reception';
-import { emptyContent, httpsUrl, offerTime, readContent, supabase } from './content';
-import type { Content, Offer, Video } from './content';
-import { services } from './data';
+import { canManageVisitCampaign } from './visitCampaign';
+import './admin.css';
 
 type Permission = 'allowed' | 'denied' | 'failed';
+type Access = {
+  userId: string;
+  content: Permission;
+  campaignOwner: boolean;
+  reception: Permission;
+};
 
-function ServiceSelect({ value, optional = false }: { value?: number | null; optional?: boolean }) {
-  return (
-    <label>Servicio<select name="service" required={!optional} defaultValue={value ?? ''}>
-      <option value="">{optional ? 'Sin servicio asociado' : 'Elige un servicio'}</option>
-      {services.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}
-    </select></label>
-  );
+const panelPages = [
+  {
+    id: 'recepcion', label: 'Recepción', icon: ClipboardList,
+    description: 'Registra una visita y corrige las fichas recientes.',
+  },
+  {
+    id: 'metricas', label: 'Métricas', icon: ChartColumn,
+    description: 'Consulta visitas por fecha, canal, campaña y segmento.',
+  },
+  {
+    id: 'contenido', label: 'Contenido', icon: LayoutGrid,
+    description: 'Edita los videos, las promociones y los sorteos del sitio.',
+  },
+  {
+    id: 'campana', label: 'Campaña', icon: Megaphone, heading: 'Campaña Visítanos',
+    description: 'Gestiona la publicación y las asesorías realizadas en el local.',
+  },
+] as const;
+
+type PanelPage = typeof panelPages[number]['id'];
+
+function PanelBrand() {
+  return <div className="admin-brand">
+    <span className="admin-brand-mark"><Scissors size={21} aria-hidden="true"/></span>
+    <span><strong>NATGOLD</strong><small>BARBERSHOP</small></span>
+  </div>;
+}
+function SiteLink({ newTab = false }: { newTab?: boolean }) {
+  return <a className="admin-site-link" href={window.location.pathname}
+    target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener' : undefined}>
+    {newTab ? 'Ver sitio' : 'Volver al sitio'}<ArrowUpRight size={16} aria-hidden="true"/>
+  </a>;
+}
+
+function PanelNotice({ title, description, loading = false }: { title: string; description?: string; loading?: boolean }) {
+  return <div className="admin-notice" role={loading ? 'status' : undefined}>
+    {loading ? <LoaderCircle className="admin-spinner" size={24} aria-hidden="true"/>
+      : <LockKeyhole size={24} aria-hidden="true"/>}
+    <h1>{title}</h1>
+    {description && <p>{description}</p>}
+  </div>;
+}
+
+function SignIn({ onSubmit, busy, message }: {
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  busy: boolean;
+  message: string;
+}) {
+  const [showPassword, setShowPassword] = useState(false);
+  return <>
+    <h1 id="admin-sign-in-title">Panel NATGOLD</h1>
+    <p className="admin-login-intro">Inicia sesión con tu cuenta de equipo.</p>
+    <form className="admin-login-form" onSubmit={onSubmit} aria-labelledby="admin-sign-in-title" aria-busy={busy}>
+      <label htmlFor="admin-email">Correo</label>
+      <input id="admin-email" name="email" type="email" autoComplete="username" required/>
+      <label htmlFor="admin-password">Contraseña</label>
+      <div className="admin-password">
+        <input id="admin-password" name="password" type={showPassword ? 'text' : 'password'}
+          autoComplete="current-password" required/>
+        <button className="admin-password-toggle" type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          onClick={() => setShowPassword(show => !show)}>
+          {showPassword ? <EyeOff size={19} aria-hidden="true"/> : <Eye size={19} aria-hidden="true"/>}
+        </button>
+      </div>
+      {message && <p className="admin-feedback" role="alert"><CircleAlert size={17} aria-hidden="true"/>{message}</p>}
+      <button className="admin-primary" type="submit" disabled={busy}>
+        {busy ? 'Iniciando sesión…' : 'Iniciar sesión'}
+        {busy ? <LoaderCircle className="admin-spinner" size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
+      </button>
+    </form>
+  </>;
+}
+
+function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
+  session: Session;
+  access: Access | null;
+  logout: () => void;
+  logoutBusy: boolean;
+  message: string;
+}) {
+  const [requestedPage, setRequestedPage] = useState(() => window.location.hash.slice(1));
+  const [opened, setOpened] = useState<PanelPage[]>([]);
+  const receptionAllowed = access?.reception === 'allowed';
+  const pages = panelPages.filter(page => {
+    switch (page.id) {
+      case 'recepcion':
+      case 'metricas': return receptionAllowed;
+      case 'contenido': return access?.content === 'allowed';
+      case 'campana': return access?.campaignOwner;
+    }
+  });
+  const current = pages.find(page => page.id === requestedPage) ?? pages[0];
+  const active = current?.id;
+  const receptionOpen = active === 'recepcion' || active === 'metricas';
+  const showReception = receptionAllowed && (receptionOpen || opened.includes('recepcion') || opened.includes('metricas'));
+  const showContent = access?.content === 'allowed' && (active === 'contenido' || opened.includes('contenido'));
+  const showCampaign = access?.campaignOwner && (active === 'campana' || opened.includes('campana'));
+
+  useEffect(() => {
+    function handleHashChange() {
+      setRequestedPage(window.location.hash.slice(1));
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (active) setOpened(pagesOpened => pagesOpened.includes(active) ? pagesOpened : [...pagesOpened, active]);
+  }, [active]);
+
+  return <div className={`admin-workspace${pages.length > 1 ? ' admin-workspace-navigation' : ''}`}>
+    <header className="admin-topbar">
+      <PanelBrand/>
+      <div className="admin-topbar-actions">
+        <SiteLink newTab/>
+        {session.user.email && <span className="admin-account" title={session.user.email}>{session.user.email}</span>}
+        <button className="admin-sign-out" type="button" onClick={logout} disabled={logoutBusy} aria-label="Cerrar sesión">
+          <LogOut size={18} aria-hidden="true"/><span>{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</span>
+        </button>
+      </div>
+    </header>
+    <div className={pages.length ? 'admin-layout' : 'admin-layout admin-layout-empty'}>
+      {pages.length > 0 && <aside className="admin-sidebar">
+        <nav className={`admin-nav${pages.length === 1 ? ' admin-nav-single' : ''}`} aria-label="Secciones del panel">
+          {pages.map(page => {
+            const Icon = page.icon;
+            return <a key={page.id} href={`#${page.id}`} aria-current={page.id === active ? 'page' : undefined}>
+              <Icon size={20} aria-hidden="true"/><span>{page.label}</span>
+            </a>;
+          })}
+        </nav>
+      </aside>}
+      <main className="admin-main">
+        {message && <p className="admin-feedback" role="alert"><CircleAlert size={17} aria-hidden="true"/>{message}</p>}
+        {current ? <>
+          <div className="admin-page-title" key={active}>
+            <span className="admin-page-icon"><current.icon size={24} aria-hidden="true"/></span>
+            <div>
+              <h1>{'heading' in current ? current.heading : current.label}</h1>
+              <p>{current.description}</p>
+            </div>
+          </div>
+          {showReception && <div className="admin-view" hidden={!receptionOpen}>
+            <ReceptionPanel view={active === 'metricas' ? 'metrics' : 'visits'}/>
+          </div>}
+          {showContent && <div className="admin-view" hidden={active !== 'contenido'}><ContentEditor/></div>}
+          {showCampaign && <div className="admin-view" hidden={active !== 'campana'}><VisitCampaignPanel/></div>}
+        </> : access === null ? <PanelNotice title="Comprobando permisos…" loading/>
+          : access.content === 'failed' || access.reception === 'failed'
+            ? <PanelNotice title="No se pudo comprobar el acceso" description="Recarga el panel para volver a consultar tus permisos."/>
+            : <PanelNotice title="Acceso pendiente" description="Pide al administrador que habilite las secciones que necesitas."/>}
+      </main>
+    </div>
+  </div>;
 }
 
 export function ContentPanel() {
   const [session, setSession] = useState<Session | null>();
-  const [access, setAccess] = useState<{
-    userId: string;
-    content: Permission;
-    campaignOwner: boolean;
-    reception: Permission;
-  } | null>(null);
-  const [loginMessage, setLoginMessage] = useState('');
+  const [access, setAccess] = useState<Access | null>(null);
+  const [authAction, setAuthAction] = useState<'login' | 'logout' | null>(null);
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => setSession(current));
+    const { data } = supabase.auth.onAuthStateChange((_event, current) => {
+      if (!current) setAccess(null);
+      setSession(current);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
   const userId = session?.user.id;
-  const currentAccess = access?.userId === userId ? access : null;
-  const canEditContent = currentAccess?.content === 'allowed';
-  const canManageCampaign = currentAccess?.campaignOwner;
-  const canOpenReception = currentAccess?.reception === 'allowed';
   useEffect(() => {
     if (!supabase || !userId) return;
     let active = true;
@@ -60,237 +213,55 @@ export function ContentPanel() {
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || authAction) return;
     const form = new FormData(event.currentTarget);
-    setLoginMessage('Comprobando acceso…');
-    const { error } = await supabase.auth.signInWithPassword({
-      email: String(form.get('email')), password: String(form.get('password')),
-    });
-    setLoginMessage(error ? 'No se pudo iniciar sesión. Revisa tus datos.' : '');
+    setMessage('');
+    setAuthAction('login');
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: String(form.get('email')).trim(), password: String(form.get('password')),
+      });
+      if (error?.code === 'email_not_confirmed') {
+        setMessage('Confirma tu correo para iniciar sesión.');
+      } else if (error?.code === 'invalid_credentials') {
+        setMessage('Revisa el correo y la contraseña que usaste.');
+      } else if (error) {
+        setMessage('No se pudo iniciar sesión. Inténtalo de nuevo.');
+      }
+    } catch {
+      setMessage('Revisa tu conexión e intenta iniciar sesión de nuevo.');
+    } finally {
+      setAuthAction(null);
+    }
   }
 
   async function logout() {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    setLoginMessage(error ? 'No se pudo cerrar sesión. Vuelve a intentarlo.' : '');
-  }
-
-  return (
-    <main className="content-panel">
-      <a href={window.location.pathname}>Volver al sitio</a>
-      <h1>Panel NATGOLD</h1>
-      {!supabase ? <p>Configura Supabase para habilitar el panel.</p>
-        : session === undefined ? <p role="status">Cargando…</p>
-        : !session ? (
-          <form className="panel-form" onSubmit={login}>
-            <label>Correo<input type="email" name="email" autoComplete="username" required/></label>
-            <label>Contraseña<input type="password" name="password" autoComplete="current-password" required/></label>
-            <button className="gold">Iniciar sesión</button>
-            <p role="status">{loginMessage}</p>
-          </form>
-        ) : (
-          <>
-            <button className="outline panel-sign-out" onClick={() => void logout()}>Cerrar sesión</button>
-            {loginMessage && <p role="status">{loginMessage}</p>}
-            {!currentAccess ? <p role="status">Comprobando permisos…</p> : <>
-              {canOpenReception && (canEditContent || canManageCampaign) &&
-                <a className="outline panel-reception-link" href="#recepcion">Ir a Recepción</a>}
-              {canEditContent && <ContentEditor key={`${userId}-content`}/>}
-              {canManageCampaign && <VisitCampaignPanel key={`${userId}-campaign`}/>}
-              {canOpenReception && <div id="recepcion" key={`${userId}-reception`}><ReceptionPanel/></div>}
-              {!canEditContent && !canManageCampaign && !canOpenReception &&
-                <p role="status">{currentAccess.content === 'failed' || currentAccess.reception === 'failed'
-                  ? 'No se pudo comprobar el acceso.' : 'Esta cuenta no tiene permisos para el panel.'}</p>}
-            </>}
-          </>
-        )}
-    </main>
-  );
-}
-
-function ContentEditor() {
-  const [content, setContent] = useState(emptyContent);
-  const [revision, setRevision] = useState<number | null>(null);
-  const [video, setVideo] = useState<Video | null>(null);
-  const [offer, setOffer] = useState<Offer | null>(null);
-  const [offerKind, setOfferKind] = useState<'promotion' | 'raffle'>('promotion');
-  const [message, setMessage] = useState('Cargando contenido…');
-  const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    readContent().then(result => {
-      if (!active) return;
-      setContent(result.data);
-      setRevision(result.revision);
-      setMessage('');
-    }).catch(() => { if (active) setMessage('No se pudo cargar el contenido. Recarga el panel.'); });
-    return () => { active = false; };
-  }, []);
-
-  function update(next: Content) {
-    setContent(next);
-    setDirty(true);
-    setMessage('Cambios pendientes de publicar.');
-  }
-
-  function saveVideo(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    const get = (key: string) => String(fields.get(key) ?? '').trim();
-    const url = get('url');
-    const cover = get('cover');
-    if (!get('title') || !httpsUrl(url) || (cover && !httpsUrl(cover))) {
-      setMessage('Escribe un título y usa enlaces HTTPS válidos.');
-      return;
-    }
-    const item = {
-      id: video?.id ?? crypto.randomUUID(), title: get('title'), url, cover,
-      service: get('service') === '' ? null : Number(get('service')),
-    };
-    update({ ...content, videos: video ? content.videos.map(row => row.id === item.id ? item : row) : [...content.videos, item] });
-    setVideo(null);
-    form.reset();
-  }
-
-  function saveOffer(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    const get = (key: string) => String(fields.get(key) ?? '').trim();
-    const title = get('title');
-    const terms = get('terms');
-    const starts = get('starts');
-    const ends = get('ends');
-    if (!title || !terms || !(offerTime(ends) > offerTime(starts))) {
-      setMessage('Escribe el título y las condiciones. La fecha de fin debe ser posterior al inicio.');
-      return;
-    }
-    const item: Offer = {
-      id: offer?.id ?? crypto.randomUUID(), title, terms, starts, ends, kind: offerKind,
-      service: null, price: null,
-    };
-    if (offerKind === 'promotion') {
-      const price = Number(get('price'));
-      const service = Number(get('service'));
-      if (!get('price') || !Number.isFinite(price) || price < 0 || !get('service')
-          || !services.some(entry => entry.id === service)) {
-        setMessage('Elige un servicio e ingresa un precio promocional válido.');
-        return;
-      }
-      item.price = price;
-      item.service = service;
-    } else {
-      const url = get('url');
-      if (url && !httpsUrl(url)) {
-        setMessage('Usa un enlace HTTPS válido para las bases del sorteo.');
-        return;
-      }
-      if (url) item.url = url;
-    }
-    update({ ...content, offers: offer ? content.offers.map(row => row.id === item.id ? item : row) : [...content.offers, item] });
-    form.reset();
-    editOffer(null);
-  }
-
-  function editOffer(next: Offer | null) {
-    setOffer(next);
-    setOfferKind(next?.kind ?? 'promotion');
-  }
-
-  async function publish() {
-    if (!supabase || revision === null || saving) return;
-    setSaving(true);
+    if (!supabase || authAction) return;
+    setMessage('');
+    setAuthAction('logout');
     try {
-      const result = await supabase.from('site_content').update({ data: content, revision: revision + 1 })
-        .eq('id', 1).eq('revision', revision).select('revision').maybeSingle();
-      if (result.error) throw result.error;
-      if (!result.data) {
-        setMessage('La publicación cambió o tu permiso se revocó. Revisa tus cambios antes de recargar.');
-        return;
-      }
-      setRevision(result.data.revision);
-      setDirty(false);
-      setMessage('Cambios publicados.');
+      const { error } = await supabase.auth.signOut();
+      if (error) setMessage('No se pudo cerrar sesión. Vuelve a intentarlo.');
     } catch {
-      setMessage('No se pudieron publicar los cambios. Inténtalo de nuevo.');
+      setMessage('No se pudo cerrar sesión. Vuelve a intentarlo.');
     } finally {
-      setSaving(false);
+      setAuthAction(null);
     }
   }
 
-  return (
-    <>
-      <fieldset disabled={saving || revision === null} className="panel-editor">
-        <legend>Contenido público</legend>
-        <div className="panel-columns">
-          <div>
-            <h2>Videos</h2>
-            <ul className="panel-items">
-              {content.videos.map(row => <li key={row.id}>
-                <strong>{row.title}</strong>
-                <div>
-                  <button type="button" onClick={() => setVideo(row)}>Editar</button>
-                  <button type="button" aria-pressed={content.featured === row.id}
-                    onClick={() => update({ ...content, featured: content.featured === row.id ? null : row.id })}>
-                    {content.featured === row.id ? 'Destacado' : 'Destacar'}
-                  </button>
-                  <button type="button" onClick={() => {
-                    if (video?.id === row.id) setVideo(null);
-                    update({ ...content, featured: content.featured === row.id ? null : content.featured,
-                      videos: content.videos.filter(entry => entry.id !== row.id) });
-                  }}>Quitar</button>
-                </div>
-              </li>)}
-            </ul>
-            <form key={video?.id ?? 'new-video'} className="panel-form" onSubmit={saveVideo}>
-              <label>Título<input name="title" maxLength={100} defaultValue={video?.title} required/></label>
-              <label>Enlace del video<input name="url" type="url" defaultValue={video?.url} required/></label>
-              <small>YouTube, Instagram y archivos MP4 o WebM se pueden abrir dentro del sitio. También se incluye el enlace original.</small>
-              <label>Enlace de portada (opcional)<input name="cover" type="url" defaultValue={video?.cover}/></label>
-              <ServiceSelect value={video?.service} optional/>
-              <button className="outline">{video ? 'Guardar cambios del video' : 'Añadir video'}</button>
-              {video && <button type="button" className="back" onClick={() => setVideo(null)}>Cancelar edición</button>}
-            </form>
+  return <div className="admin-panel">
+    {session ? <AdminWorkspace key={session.user.id} session={session}
+      access={access?.userId === session.user.id ? access : null} logout={() => void logout()}
+      logoutBusy={authAction === 'logout'} message={message}/>
+      : <div className="admin-auth">
+        <header className="admin-auth-header"><PanelBrand/><SiteLink/></header>
+        <main className="admin-auth-main">
+          <div className="admin-auth-card">
+            {!supabase ? <PanelNotice title="Panel NATGOLD" description="Configura Supabase para habilitar el panel."/>
+              : session === undefined ? <PanelNotice title="Abriendo el panel…" loading/>
+              : <SignIn onSubmit={login} busy={authAction === 'login'} message={message}/>}
           </div>
-          <div>
-            <h2>Promociones y sorteos</h2>
-            <ul className="panel-items">
-              {content.offers.map(row => <li key={row.id}>
-                <strong>{row.title}</strong><small>{row.kind === 'raffle' ? 'Sorteo' : 'Promoción'}</small>
-                <div>
-                  <button type="button" onClick={() => editOffer(row)}>Editar</button>
-                  <button type="button" onClick={() => {
-                    if (offer?.id === row.id) editOffer(null);
-                    update({ ...content, offers: content.offers.filter(entry => entry.id !== row.id) });
-                  }}>Quitar</button>
-                </div>
-              </li>)}
-            </ul>
-            <form key={offer?.id ?? 'new-offer'} className="panel-form" onSubmit={saveOffer}>
-              <label>Título<input name="title" maxLength={100} defaultValue={offer?.title} required/></label>
-              <label>Tipo<select value={offerKind} onChange={event => setOfferKind(event.target.value === 'raffle' ? 'raffle' : 'promotion')}>
-                <option value="promotion">Promoción</option><option value="raffle">Sorteo</option>
-              </select></label>
-              {offerKind === 'promotion' ? <>
-                <ServiceSelect value={offer?.service}/>
-                <label>Precio promocional (USD)<input name="price" type="number" min="0" step=".01" defaultValue={offer?.price ?? undefined} required/></label>
-              </> : <label>Enlace a las bases (opcional)<input name="url" type="url" defaultValue={offer?.url}/></label>}
-              <label>Inicio (Ecuador)<input name="starts" type="datetime-local" defaultValue={offer?.starts} required/></label>
-              <label>Fin (Ecuador)<input name="ends" type="datetime-local" defaultValue={offer?.ends} required/></label>
-              <label>Condiciones<textarea name="terms" maxLength={280} defaultValue={offer?.terms} required/></label>
-              <button className="outline">{offer ? 'Guardar cambios' : offerKind === 'raffle' ? 'Añadir sorteo' : 'Añadir promoción'}</button>
-              {offer && <button type="button" className="back" onClick={() => editOffer(null)}>Cancelar edición</button>}
-            </form>
-          </div>
-        </div>
-      </fieldset>
-      <button className="gold panel-publish" onClick={() => void publish()} disabled={!dirty || saving}>
-        {saving ? 'Publicando…' : 'Publicar cambios'}
-      </button>
-      <p role="status">{message}</p>
-    </>
-  );
+        </main>
+      </div>}
+  </div>;
 }

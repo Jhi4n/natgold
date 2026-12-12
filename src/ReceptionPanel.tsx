@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { CalendarRange, ClipboardList, History, PencilLine, Plus, Search, ShieldCheck, Smartphone, Users } from 'lucide-react';
 import { services } from './data';
 import { readReceptionMetrics, readRecentVisits, saveReceptionVisit } from './reception';
 import type { ReceptionMetrics, ReceptionVisit } from './reception';
@@ -19,6 +20,11 @@ const visitDateFormat = new Intl.DateTimeFormat('es-EC', {
 const metricGroups = [
   ['by_age', 'Edad'], ['by_service', 'Servicio'], ['by_interest', 'Interés'],
   ['by_channel', 'Canal de llegada'], ['by_campaign', 'Campaña'], ['by_visit_type', 'Tipo de visita'],
+] as const;
+
+const metricTotals = [
+  ['total', 'Visitas', Users], ['with_phone', 'Con celular', Smartphone],
+  ['contact_opt_in', 'Con permiso de contacto', ShieldCheck],
 ] as const;
 
 function initialMetricsRange() {
@@ -52,8 +58,9 @@ function Choice({ label, name, choices, value }: {
   </select></label>;
 }
 
-export function ReceptionPanel() {
+export function ReceptionPanel({ view }: { view: 'visits' | 'metrics' }) {
   const [recent, setRecent] = useState<ReceptionVisit[] | null>(null);
+  const [search, setSearch] = useState('');
   const [report, setReport] = useState<ReceptionMetrics | null>(null);
   const [recentError, setRecentError] = useState(false);
   const [reportError, setReportError] = useState(false);
@@ -67,6 +74,13 @@ export function ReceptionPanel() {
   const registrationId = useRef<string | null>(null);
   const formHeading = useRef<HTMLHeadingElement>(null);
   const consentSelect = useRef<HTMLSelectElement>(null);
+
+  const query = search.trim().toLocaleLowerCase('es-EC');
+  const visibleVisits = recent?.filter(visit => {
+    const name = visit.name || 'Visita sin nombre';
+    const service = visit.service ? serviceName(visit.service) : '';
+    return `${name} ${service}`.toLocaleLowerCase('es-EC').includes(query);
+  });
 
   useEffect(() => {
     let active = true;
@@ -164,38 +178,61 @@ export function ReceptionPanel() {
   }
 
   return <div className="reception-panel">
-    <h2>Recepción</h2>
-    <div className="reception-layout">
+    <div className="reception-layout" hidden={view !== 'visits'}>
       <section className="reception-card" aria-labelledby="reception-form-heading">
-        <h3 id="reception-form-heading" ref={formHeading} tabIndex={-1}>{editing ? 'Editar visita' : 'Registrar visita'}</h3>
-        <p>Todos los datos son opcionales. La hora de la visita se registra automáticamente.</p>
+        <div className="reception-card-head">
+          <span className="reception-icon"><ClipboardList size={20} aria-hidden="true"/></span>
+          <div>
+            <h2 id="reception-form-heading" ref={formHeading} tabIndex={-1}>{editing ? 'Editar visita' : 'Registrar visita'}</h2>
+            <p>Todos los datos son opcionales. La fecha y la hora se registran automáticamente.</p>
+          </div>
+        </div>
         <form key={formVersion} onSubmit={submitVisit} autoComplete="off">
           <fieldset className="reception-fields" disabled={saving}>
-            <label>Nombre<input name="name" maxLength={120} defaultValue={editing?.name ?? ''}/></label>
-            <label>Celular<input type="tel" name="phone" maxLength={30} defaultValue={editing?.phone ?? ''}
-              onChange={event => {
-                if (editing?.contact_opt_in && normalizePhone(event.target.value) !== editing.phone
-                  && consentSelect.current?.value === 'yes') consentSelect.current.value = '';
-              }}/></label>
-            <label>Edad<input type="number" name="age" min={1} max={120} step={1} defaultValue={editing?.age ?? ''}/></label>
-            <label>Servicio<select name="service" defaultValue={editing?.service ?? ''}>
-              <option value="">Sin registrar</option>
-              {editing?.service && !services.some(service => service.slug === editing.service) && <option>{editing.service}</option>}
-              {services.map(service => <option key={service.slug} value={service.slug}>{service.name}</option>)}
-            </select></label>
-            <Choice label="Interés principal" name="interest" choices={interests} value={editing?.interest}/>
-            <Choice label="Canal de llegada" name="channel" choices={channels} value={editing?.channel}/>
-            <label>Campaña<input name="campaign" maxLength={120} defaultValue={editing?.campaign ?? ''}/></label>
-            <Choice label="Tipo de visita" name="visit_type" choices={visitTypes} value={editing?.visit_type}/>
-            <label className="reception-wide">Permiso para enviar promociones
-              <select name="contact_opt_in" ref={consentSelect} aria-describedby="reception-consent-help"
-                defaultValue={editing?.contact_opt_in == null ? '' : editing.contact_opt_in ? 'yes' : 'no'}>
-                <option value="">Sin registrar</option><option value="yes">Sí autorizó</option><option value="no">No autorizó</option>
-              </select>
-              <small id="reception-consent-help">Marca «Sí autorizó» si la persona aceptó recibir promociones en el celular registrado.</small>
-            </label>
-            <div className="reception-actions reception-wide">
-              <button type="submit" className="gold">{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar visita'}</button>
+            <fieldset className="reception-group">
+              <legend>Datos de la persona</legend>
+              <div className="reception-group-fields reception-person-fields">
+                <label className="reception-wide">Nombre<input name="name" maxLength={120} defaultValue={editing?.name ?? ''}/></label>
+                <label>Celular<input type="tel" name="phone" maxLength={30} defaultValue={editing?.phone ?? ''}
+                  onChange={event => {
+                    if (editing?.contact_opt_in && normalizePhone(event.target.value) !== editing.phone
+                      && consentSelect.current?.value === 'yes') consentSelect.current.value = '';
+                  }}/></label>
+                <label>Edad<input type="number" name="age" min={1} max={120} step={1} inputMode="numeric"
+                  defaultValue={editing?.age ?? ''}/></label>
+              </div>
+            </fieldset>
+            <fieldset className="reception-group">
+              <legend>Detalles de la visita</legend>
+              <div className="reception-group-fields">
+                <label className="reception-wide">Servicio<select name="service" defaultValue={editing?.service ?? ''}>
+                  <option value="">Sin registrar</option>
+                  {editing?.service && !services.some(service => service.slug === editing.service) && <option>{editing.service}</option>}
+                  {services.map(service => <option key={service.slug} value={service.slug}>{service.name}</option>)}
+                </select></label>
+                <Choice label="Interés principal" name="interest" choices={interests} value={editing?.interest}/>
+                <Choice label="Tipo de visita" name="visit_type" choices={visitTypes} value={editing?.visit_type}/>
+              </div>
+            </fieldset>
+            <fieldset className="reception-group">
+              <legend>Origen y contacto</legend>
+              <div className="reception-group-fields">
+                <Choice label="Canal de llegada" name="channel" choices={channels} value={editing?.channel}/>
+                <label>Campaña<input name="campaign" maxLength={120} defaultValue={editing?.campaign ?? ''}/></label>
+                <label className="reception-wide">Permiso para enviar promociones
+                  <select name="contact_opt_in" ref={consentSelect} aria-describedby="reception-consent-help"
+                    defaultValue={editing?.contact_opt_in == null ? '' : editing.contact_opt_in ? 'yes' : 'no'}>
+                    <option value="">Sin registrar</option><option value="yes">Sí autorizó</option><option value="no">No autorizó</option>
+                  </select>
+                  <small id="reception-consent-help">Marca «Sí autorizó» si la persona aceptó recibir promociones en el celular registrado.</small>
+                </label>
+              </div>
+            </fieldset>
+            <div className="reception-actions">
+              <button type="submit" className="gold">
+                {!editing && !saving && <Plus size={16} aria-hidden="true"/>}
+                {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar visita'}
+              </button>
               {editing && <button type="button" className="outline" onClick={() => editVisit(null)}>Cancelar</button>}
             </div>
           </fieldset>
@@ -204,48 +241,71 @@ export function ReceptionPanel() {
       </section>
 
       <section className="reception-card" aria-labelledby="reception-recent-heading">
-        <h3 id="reception-recent-heading">Visitas recientes</h3>
-        {recentError && <p role="status">No se pudo cargar el historial. <button className="outline" type="button"
-          onClick={() => { setRecentError(false); setRefresh(version => version + 1); }}>Actualizar historial</button></p>}
-        {!recent && !recentError && <p role="status">Cargando visitas…</p>}
-        {recent?.length === 0 && <p>Aún no hay visitas registradas.</p>}
-        {recent && recent.length > 0 && <ul className="reception-visits">
-          {recent.map(visit => (
-            <li key={visit.id}>
+        <div className="reception-card-head">
+          <span className="reception-icon"><History size={20} aria-hidden="true"/></span>
+          <h2 id="reception-recent-heading">Visitas recientes</h2>
+        </div>
+        {recentError && <div className="reception-status">
+          <p role="status">No se pudo cargar el historial.</p>
+          <button className="outline" type="button"
+            onClick={() => { setRecentError(false); setRefresh(version => version + 1); }}>Actualizar historial</button>
+        </div>}
+        {!recent && !recentError && <p className="reception-empty" role="status">Cargando visitas…</p>}
+        {recent?.length === 0 && <p className="reception-empty">Aún no hay visitas registradas.</p>}
+        {!!recent?.length && <label className="reception-search">
+          <Search size={17} aria-hidden="true"/>
+          <input type="search" aria-label="Buscar por nombre o servicio" placeholder="Buscar por nombre o servicio"
+            value={search} onChange={event => setSearch(event.target.value)}/>
+        </label>}
+        {!!recent?.length && visibleVisits?.length === 0 && <p className="reception-empty">No hay coincidencias.</p>}
+        {!!visibleVisits?.length && <ul className="reception-visits">
+          {visibleVisits.map(visit => (
+            <li key={visit.id} aria-current={editing?.id === visit.id ? true : undefined}>
               <div>
                 <strong>{visit.name ?? 'Visita sin nombre'}</strong>
                 <small><time dateTime={visit.created_at}>{visitDateFormat.format(new Date(visit.created_at))}</time></small>
-                {visit.service && <small>{serviceName(visit.service)}</small>}
+                {(visit.service || visit.visit_type) && <small className="reception-visit-detail">
+                  {[visit.service ? serviceName(visit.service) : null, visit.visit_type].filter(Boolean).join(' · ')}
+                </small>}
               </div>
               <button type="button" className="outline" disabled={saving}
                 aria-label={`Editar ${visit.name ?? 'visita sin nombre'} · ${visitDateFormat.format(new Date(visit.created_at))}`}
-                onClick={() => editVisit(visit)}>Editar</button>
+                onClick={() => editVisit(visit)}><PencilLine size={15} aria-hidden="true"/>Editar</button>
             </li>
           ))}
         </ul>}
       </section>
     </div>
 
-    <section className="reception-card reception-metrics" aria-labelledby="reception-metrics-heading">
-      <h3 id="reception-metrics-heading">Métricas de visitas</h3>
-      <form className="reception-dates" onSubmit={filterMetrics}>
-        <label>Desde<input name="from" type="date" defaultValue={range.from} required/></label>
-        <label>Hasta<input name="to" type="date" defaultValue={range.to} required/></label>
-        <button type="submit" className="outline">Consultar</button>
-      </form>
-      {rangeError && <p role="alert">{rangeError}</p>}
-      {reportError && <p role="status">No se pudieron cargar las métricas. Usa «Consultar» para reintentar.</p>}
-      {!report && !reportError && <p role="status">Cargando métricas…</p>}
+    <div className="reception-metrics" hidden={view !== 'metrics'}>
+      <section className="reception-card reception-filters" aria-labelledby="reception-metrics-heading">
+        <div className="reception-card-head">
+          <span className="reception-icon"><CalendarRange size={20} aria-hidden="true"/></span>
+          <div>
+            <h2 id="reception-metrics-heading">Intervalo de fechas</h2>
+            <p>Hora de Guayaquil</p>
+          </div>
+        </div>
+        <form className="reception-dates" onSubmit={filterMetrics}>
+          <label>Desde<input name="from" type="date" defaultValue={range.from} required/></label>
+          <label>Hasta<input name="to" type="date" defaultValue={range.to} required/></label>
+          <button type="submit" className="outline">Consultar</button>
+        </form>
+        {rangeError && <p className="reception-filter-feedback" role="alert">{rangeError}</p>}
+      </section>
+      {reportError && <p className="reception-empty" role="status">No se pudieron cargar las métricas. Usa «Consultar» para reintentar.</p>}
+      {!report && !reportError && <p className="reception-empty" role="status">Cargando métricas…</p>}
       {report && <>
         <dl className="reception-totals">
-          <div><dt>Visitas</dt><dd>{report.total}</dd></div>
-          <div><dt>Con celular</dt><dd>{report.with_phone}</dd></div>
-          <div><dt>Con permiso de contacto</dt><dd>{report.contact_opt_in}</dd></div>
+          {metricTotals.map(([key, title, Icon]) => <div className="reception-card" key={key}>
+            <dt><Icon size={17} aria-hidden="true"/>{title}</dt>
+            <dd>{report[key]}</dd>
+          </div>)}
         </dl>
-        {report.total === 0 ? <p>No hay visitas en este intervalo.</p> : <div className="reception-metric-groups">
-          {metricGroups.map(([key, title]) => <div key={key}>
-            <h4>{title}</h4>
-            {report[key].length === 0 ? <p>Sin datos registrados.</p> : <ul>
+        {report.total === 0 ? <p className="reception-empty">No hay visitas en este intervalo.</p> : <div className="reception-metric-groups">
+          {metricGroups.map(([key, title]) => <div className="reception-card" key={key}>
+            <h2>{title}</h2>
+            {report[key].length === 0 ? <p className="reception-metric-empty">Sin datos registrados.</p> : <ul>
               {report[key].map(({ label, count }) => <li key={label}>
                 <span>{key === 'by_service' ? serviceName(label) : label}</span><strong>{count}</strong>
                 <span className="reception-metric-track" aria-hidden="true">
@@ -256,6 +316,6 @@ export function ReceptionPanel() {
           </div>)}
         </div>}
       </>}
-    </section>
+    </div>
   </div>;
 }
