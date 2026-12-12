@@ -99,8 +99,9 @@ function StyleAdvisor({ favorites, onToggle }: Props) {
   }
 
   return (
-    <div id="asesor" className="advisor style-advisor" data-phase={question ? 'questions' : 'results'}>
-      <h3>Encuentra tu estilo</h3>
+    <div id="asesor" className="advisor style-advisor" data-phase={question ? 'questions' : 'results'}
+      role="region" aria-labelledby="asesor-titulo" tabIndex={-1}>
+      <h3 id="asesor-titulo">Encuentra tu estilo</h3>
       <p>Responde cuatro preguntas para ver cortes que van contigo.</p>
       <div className="advisor-steps" aria-hidden="true">
         {questions.map(({ key }, index) => <span key={key} className={index <= step ? 'done' : ''}/>)}

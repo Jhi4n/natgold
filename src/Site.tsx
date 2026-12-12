@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUpRight, Menu, Scissors, X } from 'lucide-react';
+import { config } from './data';
+import { resolveRoute, staticRoutes } from './routes';
+import {
+  AboutPage, ActionLink, area, BarbersPage, ContactLinks, ContactPage, GalleryPage, mapsUrl,
+  PageIntro, ServiceCards, ServicePage, ServicesPage, whatsappUrl,
+} from './BusinessPages';
+import { FromTheChair, Offers, useHighlights } from './Highlights';
+import { Ritual } from './Ritual';
+import { StyleFinder } from './StyleFinder';
+import { Visit } from './Visit';
+
+const navigation = [
+  ['Servicios', staticRoutes.services], ['Barberos', staticRoutes.barbers], ['Galería', staticRoutes.gallery],
+  ['Promociones', staticRoutes.promotions], ['Visítanos', staticRoutes.visit], ['Nosotros', staticRoutes.about],
+  ['Contacto', staticRoutes.contact],
+] as const;
+
+function SiteHeader({ path }: { path: string }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  return <header className="site-header" onKeyDown={event => {
+    if (event.key === 'Escape' && menuOpen) {
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    }
+  }}>
+    <a href={path === staticRoutes.home ? '#inicio' : staticRoutes.home} className="brand" onClick={() => setMenuOpen(false)}>
+      NAT<span>GOLD</span><small>BARBERSHOP / EC</small>
+    </a>
+    <button ref={menuButton} className="icon" type="button" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
+      aria-expanded={menuOpen} aria-controls="site-navigation" onClick={() => setMenuOpen(open => !open)}>
+      {menuOpen ? <X aria-hidden="true"/> : <Menu aria-hidden="true"/>}
+    </button>
+    <nav id="site-navigation" className="site-nav" aria-label="Navegación principal" hidden={!menuOpen}>
+      {navigation.map(([label, href]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>
+        {label}<ArrowUpRight size={16} aria-hidden="true"/>
+      </a>)}
+    </nav>
+  </header>;
+}
+
+function SiteFooter({ path }: { path: string }) {
+  return <footer className="site-footer">
+    <div>
+      <a href={staticRoutes.home} className="brand">NAT<span>GOLD</span><small>BARBERSHOP / EC</small></a>
+      <address>{config.address && <>{config.address}<br/></>}{area}, {config.country}</address>
+      {config.hours && <p>{config.hours}</p>}
+      <ContactLinks includeReviews/>
+    </div>
+    <ul className="footer-links" aria-label="Explorar NATGOLD">
+      {navigation.map(([label, href]) => <li key={href}>
+        <a href={href} aria-current={path === href ? 'page' : undefined}>{label}</a>
+      </li>)}
+    </ul>
+  </footer>;
+}
+
+function VisitSection({ heading, showMap = false }: { heading?: string; showMap?: boolean }) {
+  return <Visit heading={heading} city={config.city} country={config.country}
+    address={config.address || undefined} hours={config.hours || undefined}
+    sector={config.sector || undefined} mapsUrl={mapsUrl}
+    mapsEmbedUrl={showMap ? config.mapsEmbed : undefined} whatsappUrl={whatsappUrl}/>;
+}
+
+function Gallery() {
+  const highlights = useHighlights();
+  return <GalleryPage><FromTheChair videos={highlights.videos} featured={highlights.featured}/></GalleryPage>;
+}
+
+function Promotions() {
+  const { offers } = useHighlights();
+  return <>
+    <PageIntro title="Promociones y sorteos">
+      <p>Consulta las promociones vigentes y las condiciones de participación en los sorteos de NATGOLD BARBERSHOP.</p>
+    </PageIntro>
+    <Offers offers={offers}/>
+  </>;
+}
+
+export function Site({ path }: { path: string }) {
+  const route = resolveRoute(path);
+  if (route.kind === 'home') return <Home/>;
+
+  const page = (() => {
+    switch (route.kind) {
+      case 'services': return <ServicesPage/>;
+      case 'service': return <ServicePage service={route.service}/>;
+      case 'barbers': return <BarbersPage/>;
+      case 'gallery': return <Gallery/>;
+      case 'promotions': return <Promotions/>;
+      case 'visit': return <>
+        <PageIntro title={`Visítanos en ${config.city}`}><p>Planea tu visita a {config.name}.</p></PageIntro>
+        <VisitSection heading="Cómo llegar" showMap/>
+      </>;
+      case 'about': return <AboutPage/>;
+      case 'contact': return <ContactPage/>;
+      case 'notFound': return <PageIntro title="Página no encontrada">
+        <p>Explora los servicios y la información de NATGOLD BARBERSHOP.</p>
+        <ActionLink href={staticRoutes.home}>Volver al inicio</ActionLink>
+      </PageIntro>;
+    }
+  })();
+
+  return <div className="inner-site">
+    <SiteHeader path={path}/>
+    <main>{page}</main>
+    <SiteFooter path={path}/>
+  </div>;
+}
+
+const favoritesKey = 'natgold-favorite-styles';
+
+function readFavorites(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(favoritesKey) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function Home() {
+  const root = useRef<HTMLDivElement>(null);
+  const hero = useRef<HTMLElement>(null);
+  const shot = useRef<HTMLDivElement>(null);
+  const [heroIntro, setHeroIntro] = useState(true);
+  const [pastHero, setPastHero] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const highlights = useHighlights();
+
+  useEffect(() => {
+    const { hash } = window.location;
+    const skippingIntro = hash && hash !== '#inicio';
+    const introRunning = shot.current?.getAnimations?.().some(animation => animation.playState !== 'finished');
+    if (skippingIntro || window.scrollY > 1 || !introRunning) setHeroIntro(false);
+    if (skippingIntro) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+    }
+    setFavorites(readFavorites());
+  }, []);
+
+  useEffect(() => {
+    if (!hero.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setPastHero(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+    });
+    observer.observe(hero.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let dispose: (() => void) | undefined;
+    void import('./homeMotion').then(({ mountHomeMotion }) => {
+      if (active && root.current) dispose = mountHomeMotion(root.current);
+    });
+    return () => { active = false; dispose?.(); };
+  }, []);
+
+  function toggleFavorite(name: string) {
+    const next = favorites.includes(name) ? favorites.filter(item => item !== name) : [...favorites, name];
+    setFavorites(next);
+    try {
+      localStorage.setItem(favoritesKey, JSON.stringify(next));
+    } catch {
+      // Favorites remain available until this page is closed.
+    }
+  }
+
+  return <div ref={root} data-hero-intro={heroIntro ? '' : undefined}
+    onFocusCapture={heroIntro ? () => setHeroIntro(false) : undefined}>
+    <SiteHeader path={staticRoutes.home}/>
+    <main>
+      <section id="inicio" className="hero" ref={hero}>
+        <div className="hero-art" aria-hidden="true">
+          <div className="hero-shot" ref={shot} onAnimationEnd={() => setHeroIntro(false)}>
+            <img src="/sculpture.png" alt="" width={735} height={491} fetchPriority="high"
+              onError={() => setHeroIntro(false)}/>
+          </div>
+        </div>
+        <div className="hero-copy">
+          <div className="eyebrow">{config.name} / {area}</div>
+          <h1>EL ESTILO<br/>SE <em>ESCULPE.</em></h1>
+          <p>Cortes de cabello y arreglo de barba en {area}.</p>
+          <a className="gold" href="#asesor">Asesoramiento previo <ArrowUpRight aria-hidden="true"/></a>
+          <a className="discover" href="#servicios"><ArrowDown size={16} aria-hidden="true"/> DESCUBRE NATGOLD</a>
+        </div>
+        <span className="vertical">THE ART OF THE CUT / 01</span>
+      </section>
+      <section id="servicios" className="home-services">
+        <div className="reveal">
+          <h2>CORTES Y <em>BARBA.</em></h2>
+          <p>Explora los servicios antes de venir a la barbería.</p>
+        </div>
+        <ServiceCards compact/>
+        <ActionLink href={staticRoutes.services} secondary>Ver todos los servicios</ActionLink>
+      </section>
+      <div id="reserva"><VisitSection/></div>
+      <StyleFinder favorites={favorites} onToggle={toggleFavorite}/>
+      <FromTheChair videos={highlights.videos} featured={highlights.featured} linkToGallery/>
+      <section id="ambiente" className="ambiente">
+        <div className="reveal">
+          <h2>CONOCE <em>NATGOLD.</em></h2>
+          <p>Una barbería en {area}. Ven con un corte en mente o conversa con el equipo sobre tu estilo.</p>
+          <ActionLink href={staticRoutes.barbers} secondary>Conoce a los barberos</ActionLink>
+        </div>
+      </section>
+      <Ritual visitHref={staticRoutes.visit}/>
+      <Offers offers={highlights.offers} linkToPage/>
+    </main>
+    <SiteFooter path={staticRoutes.home}/>
+    <a hidden={!pastHero} className="floating" href={staticRoutes.visit}>
+      <Scissors size={17} aria-hidden="true"/> VISÍTANOS <ArrowUpRight size={16} aria-hidden="true"/>
+    </a>
+  </div>;
+}

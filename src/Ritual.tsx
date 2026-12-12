@@ -52,7 +52,7 @@ const categories: Category[] = [
   },
 ];
 
-export function Ritual({ onReserve }: { onReserve: () => void }) {
+export function Ritual({ visitHref }: { visitHref: string }) {
   return (
     <section id="ritual" className="light ritual" aria-labelledby="ritual-title">
       <div className="eyebrow">04 / EL RITUAL</div>
@@ -83,9 +83,9 @@ export function Ritual({ onReserve }: { onReserve: () => void }) {
           </details>
         ))}
       </div>
-      <button className="gold ritual-reserve" type="button" onClick={onReserve}>
-        Consúltalo en tu próxima cita <ArrowUpRight size={19} aria-hidden="true"/>
-      </button>
+      <a className="gold ritual-reserve" href={visitHref}>
+        Consúltalo en tu próxima visita <ArrowUpRight size={19} aria-hidden="true"/>
+      </a>
     </section>
   );
 }

@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { VisitCampaignPanel } from './Visit';
+import { canManageVisitCampaign } from './visitCampaign';
+import { ReceptionPanel } from './ReceptionPanel';
+import { canAccessReception } from './reception';
 import { emptyContent, httpsUrl, offerTime, readContent, supabase } from './content';
 import type { Content, Offer, Video } from './content';
 import { services } from './data';
+
+type Permission = 'allowed' | 'denied' | 'failed';
 
 function ServiceSelect({ value, optional = false }: { value?: number | null; optional?: boolean }) {
   return (
@@ -16,7 +22,12 @@ function ServiceSelect({ value, optional = false }: { value?: number | null; opt
 
 export function ContentPanel() {
   const [session, setSession] = useState<Session | null>();
-  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied' | 'failed'>('loading');
+  const [access, setAccess] = useState<{
+    userId: string;
+    content: Permission;
+    campaignOwner: boolean;
+    reception: Permission;
+  } | null>(null);
   const [loginMessage, setLoginMessage] = useState('');
 
   useEffect(() => {
@@ -26,12 +37,23 @@ export function ContentPanel() {
   }, []);
 
   const userId = session?.user.id;
+  const currentAccess = access?.userId === userId ? access : null;
+  const canEditContent = currentAccess?.content === 'allowed';
+  const canManageCampaign = currentAccess?.campaignOwner;
+  const canOpenReception = currentAccess?.reception === 'allowed';
   useEffect(() => {
     if (!supabase || !userId) return;
     let active = true;
-    setAccess('loading');
-    supabase.from('content_editors').select('user_id').eq('user_id', userId).maybeSingle().then(result => {
-      if (active) setAccess(result.error ? 'failed' : result.data ? 'allowed' : 'denied');
+    Promise.allSettled([
+      supabase.from('content_editors').select('user_id').eq('user_id', userId).maybeSingle(),
+      canManageVisitCampaign(userId),
+      canAccessReception(userId),
+    ]).then(([editor, owner, staff]) => {
+      if (!active) return;
+      const content = editor.status === 'rejected' || editor.value.error ? 'failed'
+        : editor.value.data ? 'allowed' : 'denied';
+      const reception = staff.status === 'rejected' ? 'failed' : staff.value ? 'allowed' : 'denied';
+      setAccess({ userId, content, reception, campaignOwner: owner.status === 'fulfilled' && owner.value });
     });
     return () => { active = false; };
   }, [userId]);
@@ -70,9 +92,16 @@ export function ContentPanel() {
           <>
             <button className="outline panel-sign-out" onClick={() => void logout()}>Cerrar sesión</button>
             {loginMessage && <p role="status">{loginMessage}</p>}
-            {access === 'allowed' ? <ContentEditor key={userId}/>
-              : <p role="status">{access === 'loading' ? 'Comprobando permisos…' : access === 'failed'
-                ? 'No se pudo comprobar el acceso.' : 'Esta cuenta no tiene permisos de edición.'}</p>}
+            {!currentAccess ? <p role="status">Comprobando permisos…</p> : <>
+              {canOpenReception && (canEditContent || canManageCampaign) &&
+                <a className="outline panel-reception-link" href="#recepcion">Ir a Recepción</a>}
+              {canEditContent && <ContentEditor key={`${userId}-content`}/>}
+              {canManageCampaign && <VisitCampaignPanel key={`${userId}-campaign`}/>}
+              {canOpenReception && <div id="recepcion" key={`${userId}-reception`}><ReceptionPanel/></div>}
+              {!canEditContent && !canManageCampaign && !canOpenReception &&
+                <p role="status">{currentAccess.content === 'failed' || currentAccess.reception === 'failed'
+                  ? 'No se pudo comprobar el acceso.' : 'Esta cuenta no tiene permisos para el panel.'}</p>}
+            </>}
           </>
         )}
     </main>
@@ -84,6 +113,7 @@ function ContentEditor() {
   const [revision, setRevision] = useState<number | null>(null);
   const [video, setVideo] = useState<Video | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const [offerKind, setOfferKind] = useState<'promotion' | 'raffle'>('promotion');
   const [message, setMessage] = useState('Cargando contenido…');
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -130,18 +160,44 @@ function ContentEditor() {
     const form = event.currentTarget;
     const fields = new FormData(form);
     const get = (key: string) => String(fields.get(key) ?? '').trim();
-    const item = {
-      id: offer?.id ?? crypto.randomUUID(), title: get('title'), price: Number(get('price')),
-      starts: get('starts'), ends: get('ends'), terms: get('terms'), service: Number(get('service')),
-    };
-    if (!item.title || !item.terms || !Number.isFinite(item.price) || item.price < 0
-        || !get('service') || !(offerTime(item.ends) > offerTime(item.starts))) {
-      setMessage('Completa el servicio, el precio, las condiciones y una fecha de fin posterior al inicio.');
+    const title = get('title');
+    const terms = get('terms');
+    const starts = get('starts');
+    const ends = get('ends');
+    if (!title || !terms || !(offerTime(ends) > offerTime(starts))) {
+      setMessage('Escribe el título y las condiciones. La fecha de fin debe ser posterior al inicio.');
       return;
     }
+    const item: Offer = {
+      id: offer?.id ?? crypto.randomUUID(), title, terms, starts, ends, kind: offerKind,
+      service: null, price: null,
+    };
+    if (offerKind === 'promotion') {
+      const price = Number(get('price'));
+      const service = Number(get('service'));
+      if (!get('price') || !Number.isFinite(price) || price < 0 || !get('service')
+          || !services.some(entry => entry.id === service)) {
+        setMessage('Elige un servicio e ingresa un precio promocional válido.');
+        return;
+      }
+      item.price = price;
+      item.service = service;
+    } else {
+      const url = get('url');
+      if (url && !httpsUrl(url)) {
+        setMessage('Usa un enlace HTTPS válido para las bases del sorteo.');
+        return;
+      }
+      if (url) item.url = url;
+    }
     update({ ...content, offers: offer ? content.offers.map(row => row.id === item.id ? item : row) : [...content.offers, item] });
-    setOffer(null);
     form.reset();
+    editOffer(null);
+  }
+
+  function editOffer(next: Offer | null) {
+    setOffer(next);
+    setOfferKind(next?.kind ?? 'promotion');
   }
 
   async function publish() {
@@ -200,14 +256,14 @@ function ContentEditor() {
             </form>
           </div>
           <div>
-            <h2>Ofertas</h2>
+            <h2>Promociones y sorteos</h2>
             <ul className="panel-items">
               {content.offers.map(row => <li key={row.id}>
-                <strong>{row.title}</strong>
+                <strong>{row.title}</strong><small>{row.kind === 'raffle' ? 'Sorteo' : 'Promoción'}</small>
                 <div>
-                  <button type="button" onClick={() => setOffer(row)}>Editar</button>
+                  <button type="button" onClick={() => editOffer(row)}>Editar</button>
                   <button type="button" onClick={() => {
-                    if (offer?.id === row.id) setOffer(null);
+                    if (offer?.id === row.id) editOffer(null);
                     update({ ...content, offers: content.offers.filter(entry => entry.id !== row.id) });
                   }}>Quitar</button>
                 </div>
@@ -215,13 +271,18 @@ function ContentEditor() {
             </ul>
             <form key={offer?.id ?? 'new-offer'} className="panel-form" onSubmit={saveOffer}>
               <label>Título<input name="title" maxLength={100} defaultValue={offer?.title} required/></label>
-              <ServiceSelect value={offer?.service}/>
-              <label>Precio promocional (USD)<input name="price" type="number" min="0" step=".01" defaultValue={offer?.price} required/></label>
+              <label>Tipo<select value={offerKind} onChange={event => setOfferKind(event.target.value === 'raffle' ? 'raffle' : 'promotion')}>
+                <option value="promotion">Promoción</option><option value="raffle">Sorteo</option>
+              </select></label>
+              {offerKind === 'promotion' ? <>
+                <ServiceSelect value={offer?.service}/>
+                <label>Precio promocional (USD)<input name="price" type="number" min="0" step=".01" defaultValue={offer?.price ?? undefined} required/></label>
+              </> : <label>Enlace a las bases (opcional)<input name="url" type="url" defaultValue={offer?.url}/></label>}
               <label>Inicio (Ecuador)<input name="starts" type="datetime-local" defaultValue={offer?.starts} required/></label>
               <label>Fin (Ecuador)<input name="ends" type="datetime-local" defaultValue={offer?.ends} required/></label>
               <label>Condiciones<textarea name="terms" maxLength={280} defaultValue={offer?.terms} required/></label>
-              <button className="outline">{offer ? 'Guardar cambios de la oferta' : 'Añadir oferta'}</button>
-              {offer && <button type="button" className="back" onClick={() => setOffer(null)}>Cancelar edición</button>}
+              <button className="outline">{offer ? 'Guardar cambios' : offerKind === 'raffle' ? 'Añadir sorteo' : 'Añadir promoción'}</button>
+              {offer && <button type="button" className="back" onClick={() => editOffer(null)}>Cancelar edición</button>}
             </form>
           </div>
         </div>

@@ -1,21 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Pause, Play } from 'lucide-react';
+import { ArrowUpRight, Play } from 'lucide-react';
 import { emptyContent, httpsUrl, offerTime, readContent, videoPlayer } from './content';
 import type { Offer, Video } from './content';
 import { services } from './data';
+import { ActionLink, whatsappUrl } from './BusinessPages';
+import { servicePath, staticRoutes } from './routes';
 
 const usd = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
 const expiry = new Intl.DateTimeFormat('es-EC', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil',
 });
-
-const featuredInstagram: Video = {
-  id: 'instagram-DfKi-FwtcXc',
-  title: 'NATGOLD en Instagram',
-  url: 'https://www.instagram.com/p/DfKi-FwtcXc/',
-  cover: '',
-  service: null,
-};
 
 export function activeOffer(offer: Offer, now = Date.now()) {
   return offerTime(offer.starts) <= now && now < offerTime(offer.ends);
@@ -47,8 +41,8 @@ export function useHighlights() {
   return { ...content, now, offers: content.offers.filter(offer => activeOffer(offer, now)) };
 }
 
-function VideoCard({ video, featured, playing, onPlay, onReserve }: {
-  video: Video; featured?: boolean; playing: boolean; onPlay: () => void; onReserve: (id: number) => void;
+function VideoCard({ video, featured, playing, onPlay }: {
+  video: Video; featured?: boolean; playing: boolean; onPlay: () => void;
 }) {
   const player = videoPlayer(video.url);
   const original = httpsUrl(video.url)?.href;
@@ -78,25 +72,26 @@ function VideoCard({ video, featured, playing, onPlay, onReserve }: {
         <h3>{video.title}</h3>
         <div className="highlight-links">
           <a href={original} target="_blank" rel="noopener noreferrer">Ver publicación <ArrowUpRight size={15}/></a>
-          {service && <button type="button" onClick={() => onReserve(service.id)}>Reservar {service.name.toLowerCase()}</button>}
+          {service && <a href={servicePath(service.slug)}>Ver {service.name.toLowerCase()}</a>}
         </div>
       </div>
     </article>
   );
 }
 
-export function FromTheChair({ videos, featured, onReserve }: {
-  videos: Video[]; featured: string | null; onReserve: (id: number) => void;
+export function FromTheChair({ videos, featured, linkToGallery = false }: {
+  videos: Video[]; featured: string | null; linkToGallery?: boolean;
 }) {
   const [playing, setPlaying] = useState<string | null>(null);
   const published = videos.filter(video => httpsUrl(video.url));
-  const spotlight = published.find(video => video.id === featured)
-    ?? (published.length ? undefined : featuredInstagram);
+  const spotlight = published.find(video => video.id === featured);
   const others = published.filter(video => video.id !== spotlight?.id);
   const card = (video: Video, isFeatured = false) => (
     <VideoCard key={video.id} video={video} featured={isFeatured} playing={playing === video.id}
-      onPlay={() => setPlaying(video.id)} onReserve={onReserve}/>
+      onPlay={() => setPlaying(video.id)}/>
   );
+
+  if (!published.length && !linkToGallery) return null;
 
   return (
     <section id="videos" className="highlights" aria-labelledby="videos-title">
@@ -104,88 +99,44 @@ export function FromTheChair({ videos, featured, onReserve }: {
       <p>Cortes, detalles y consejos del barbero.</p>
       {spotlight && <div className="video-spotlight">{card(spotlight, true)}</div>}
       {others.length > 0 && <div className="video-grid">{others.map(video => card(video))}</div>}
+      {linkToGallery && <ActionLink href={staticRoutes.gallery} secondary>Ver galería de cortes</ActionLink>}
     </section>
   );
 }
 
-export function Offers({ offers, onReserve }: { offers: Offer[]; onReserve: (offer: Offer) => void }) {
+export function Offers({ offers, linkToPage = false }: { offers: Offer[]; linkToPage?: boolean }) {
   return (
     <section id="ofertas" className="light highlights" aria-labelledby="offers-title">
-      <h2 id="offers-title">OFERTAS <em>ACTIVAS.</em></h2>
-      {offers.length === 0 && <OfferExamples/>}
+      <h2 id="offers-title">{linkToPage ? <>PROMOCIONES Y <em>SORTEOS.</em></> : 'Vigentes'}</h2>
+      {offers.length === 0 && <p>Las promociones y sorteos vigentes aparecerán aquí.</p>}
       {offers.length > 0 && <div className="offer-grid">
         {offers.map(offer => {
           const service = services.find(item => item.id === offer.service);
+          const raffle = offer.kind === 'raffle';
+          const raffleUrl = raffle && offer.url ? httpsUrl(offer.url)?.href : undefined;
+          const inquiry = whatsappUrl && !raffle
+            ? `${whatsappUrl}?text=${encodeURIComponent(`Hola, vengo desde la web de NATGOLD. Quisiera consultar la promoción «${offer.title}».`)}`
+            : staticRoutes.visit;
           return (
             <article className="promo-poster" key={offer.id}>
               <img src={service ? `/services/${service.image}.jpg` : '/sculpture.png'} alt="" loading="lazy"/>
               <div className="promo-copy">
-                <p className="promo-caption">{service?.name}</p>
+                <p className="promo-caption">{raffle ? 'Sorteo' : service?.name ?? 'Promoción'}</p>
                 <h3>{offer.title}</h3>
                 <p>{offer.terms}</p>
                 <p className="promo-caption">Hasta el {expiry.format(offerTime(offer.ends))} (Ecuador)</p>
               </div>
-              <button className="promo-ticket" type="button" onClick={() => onReserve(offer)}>
-                <span>Reservar esta oferta <ArrowUpRight size={17}/></span><strong>{usd.format(offer.price)}</strong>
-              </button>
+              <a className="promo-ticket" href={raffleUrl ?? inquiry}>
+                <span>{raffleUrl ? 'Ver bases del sorteo' : raffle ? 'Consultar en el local' : 'Consultar promoción'}
+                  <ArrowUpRight size={17} aria-hidden="true"/>
+                </span>
+                {!raffle && offer.price !== null && <strong>{usd.format(offer.price)}</strong>}
+              </a>
             </article>
           );
         })}
       </div>}
+      {linkToPage && <ActionLink href={staticRoutes.promotions} secondary>Ver promociones y sorteos</ActionLink>}
     </section>
   );
-}
-
-const offerExamples = [
-  { title: 'Corte + barba', subtitle: 'Un combo para renovar tu estilo', image: '/services/corte-y-barba.jpg' },
-  { title: 'Semana de fade', subtitle: 'Una promo de temporada para tu degradado', image: '/services/fade.jpg' },
-  { title: 'Afeitado clásico', subtitle: 'Un ritual para el fin de semana', image: '/services/afeitado.jpg' },
-];
-
-function OfferExamples() {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [hovered, setHovered] = useState(false);
-
-  useEffect(() => {
-    if (paused || hovered) return;
-    const timer = window.setTimeout(() => {
-      setIndex(current => (current + 1) % offerExamples.length);
-    }, 5500);
-    return () => window.clearTimeout(timer);
-  }, [index, paused, hovered]);
-
-  const example = offerExamples[index];
-  return (
-    <div className="offer-examples" role="region" aria-label="Ejemplos de promociones"
-      onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-      onFocusCapture={event => {
-        if (event.target.matches(':focus-visible') && !event.currentTarget.contains(event.relatedTarget)) setPaused(true);
-      }}>
-      <div aria-live={paused ? 'polite' : 'off'} aria-atomic="true">
-        <div className="promo-poster promo-preview" key={example.title}>
-          <img src={example.image} alt="" loading="lazy" decoding="async"/>
-          <div className="promo-copy">
-            <p className="promo-caption">Ejemplo de promoción</p>
-            <h3>{example.title}</h3>
-            <p>{example.subtitle}</p>
-          </div>
-        </div>
-      </div>
-      <div className="offer-example-controls">
-        <div className="promo-pagination" role="group" aria-label="Elegir promoción de ejemplo">
-          {offerExamples.map((item, position) => (
-            <button type="button" key={item.title} aria-label={item.title} aria-current={position === index ? 'true' : undefined}
-              onClick={() => { setPaused(true); setIndex(position); }}><span/></button>
-          ))}
-        </div>
-        <button className="promo-playback" type="button" aria-label={paused ? 'Reanudar carrusel' : 'Pausar carrusel'}
-          onClick={() => setPaused(current => !current)}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button>
-      </div>
-    </div>
-  );
-}
-
-export function OfferNotice({ offer }: { offer: Offer }) {
-  return <p className="offer-notice">{offer.title} · {usd.format(offer.price)}<br/><small>{offer.terms}</small></p>;
 }

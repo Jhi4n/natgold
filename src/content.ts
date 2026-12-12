@@ -2,13 +2,21 @@ import { createClient } from '@supabase/supabase-js';
 
 export type Video = { id: string; title: string; url: string; cover: string; service: number | null };
 export type Offer = {
-  id: string; title: string; price: number; starts: string; ends: string; terms: string; service: number;
+  id: string;
+  title: string;
+  kind?: 'promotion' | 'raffle';
+  price: number | null;
+  starts: string;
+  ends: string;
+  terms: string;
+  service: number | null;
+  url?: string;
 };
 export type Content = { videos: Video[]; offers: Offer[]; featured: string | null };
 export const emptyContent: Content = { videos: [], offers: [], featured: null };
 
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
-export const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
+export const supabase = typeof window !== 'undefined' && env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
   ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
   : null;
 
