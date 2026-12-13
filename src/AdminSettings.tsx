@@ -9,6 +9,8 @@ import { formatMoney, operationError, payments } from './operations';
 import type { Payment } from './operations';
 import { getBusinessSettings, listTeam, saveBusinessSettings, saveTeamMember } from './panelSettings';
 import type { BusinessSettings, TeamMember, TeamRole } from './panelSettings';
+import { moduleLabels, readPanelModules, roleLabels, savePanelModule } from './panelAccess';
+import type { Module } from './panelAccess';
 
 const requestError = (error: unknown, fallback: string, file = 'panel-configuracion.sql') => operationError(error, fallback, file);
 
@@ -203,12 +205,12 @@ function TeamSettings({ currentUser }: { currentUser: string }) {
     <form className="ops-stack" onSubmit={submit}>
       <fieldset className="ops-grid" disabled={busy}>
         <label>Correo de la cuenta<input type="email" name="email" required/></label>
-        <label>Rol<select name="role"><option value="reception">Recepción</option><option value="owner">Administrador</option></select></label>
+        <label>Rol<select name="role"><option value="reception">Recepción</option><option value="owner">Propietario</option><option value="superadmin">Superadministrador — desarrollador</option></select></label>
       </fieldset>
       <div><button className="admin-primary" type="submit" disabled={busy}>Guardar permiso</button></div>
     </form>
     {members ? <ul className="ops-team">{members.map(member => <li key={member.id}>
-      <div><strong>{member.email}</strong><small>{member.team_role === 'owner' ? 'Administrador' : 'Recepción'}</small></div>
+      <div><strong>{member.email}</strong><small>{roleLabels[member.team_role]}</small></div>
       {member.id !== currentUser && <button type="button" className="ops-button ops-danger" disabled={busy} onClick={() => setRemove(member)}>Revocar acceso</button>}
     </li>)}</ul> : !error && <p role="status">Cargando usuarios…</p>}
     {remove && <div className="ops-confirm ops-stack">
@@ -221,10 +223,33 @@ function TeamSettings({ currentUser }: { currentUser: string }) {
   </section>;
 }
 
+function ModuleSettings({ onChanged }: { onChanged: () => void }) {
+  const [modules, setModules] = useState<Partial<Record<Module, boolean>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => { let active = true; setError(''); readPanelModules().then(value => { if (active) setModules(value); })
+    .catch(error => { if (active) setError(requestError(error, 'No se pudieron consultar los módulos.', 'panel-basico.sql')); });
+    return () => { active = false; }; }, [attempt]);
+  async function toggle(key: Module, enabled: boolean) {
+    if (busy) return; setBusy(true); setError('');
+    try { await savePanelModule(key, enabled); setModules(await readPanelModules()); onChanged(); }
+    catch (error) { setError(requestError(error, 'No se pudo cambiar el módulo.', 'panel-basico.sql')); }
+    finally { setBusy(false); }
+  }
+  return <section className="ops-card ops-stack"><h2>Módulos habilitados</h2>
+    <p>La configuración se aplica al propietario. Recepción conserva sus permisos operativos básicos. El desarrollador mantiene acceso completo.</p>
+    {modules ? Object.entries(moduleLabels).map(([key, label]) => <label className="ops-check" key={key}>
+      <input type="checkbox" checked={modules[key as Module] === true} disabled={busy || ['configuration', 'cash_management', 'accounting'].includes(key)}
+        onChange={event => void toggle(key as Module, event.target.checked)}/>{label}</label>) : !error && <p role="status">Consultando módulos…</p>}
+    {error && <p className="ops-error" role="alert">{error} <button className="ops-button" type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>}
+  </section>;
+}
+
 export function AdminSettings({ revision, currentUser, onChanged, archive, section }: {
   revision: number; currentUser: string; onChanged: () => void; archive?: ReactNode; section?: string;
 }) {
-  const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['loyalty', 'Fidelización'], ['users', 'Usuarios']] as const;
+  const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['loyalty', 'Fidelización'], ['users', 'Usuarios'], ['modules', 'Módulos']] as const;
   const [tab, setTab] = useState<typeof tabs[number][0]>('business');
   useEffect(() => { if (section === 'fidelidad') setTab('loyalty'); }, [section]);
   return <div className="ops ops-stack">
@@ -234,5 +259,6 @@ export function AdminSettings({ revision, currentUser, onChanged, archive, secti
     {tab === 'catalog' && <CatalogSettings revision={revision} onChanged={onChanged}/>}
     {tab === 'loyalty' && <><LoyaltySettings/><LoyaltyRewardSettings/></>}
     {tab === 'users' && <TeamSettings currentUser={currentUser}/>}
+    {tab === 'modules' && <ModuleSettings onChanged={onChanged}/>}
   </div>;
 }

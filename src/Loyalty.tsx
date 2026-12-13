@@ -9,6 +9,8 @@ import type { LoyaltyCard, LoyaltyProgram, LoyaltySettingsData } from './Loyalty
 import { formatSaleDate, operationError } from './operations';
 import { LoyaltyStampCard } from './LoyaltyRewards';
 import { staticRoutes } from './routes';
+import { panelRpc } from './panelAccess';
+import { MirrorVisit } from './MirrorVisit';
 import './operations.css';
 
 const tokenKey = 'natgold-loyalty-card';
@@ -107,6 +109,21 @@ export function LoyaltySettings() {
 }
 
 export function LoyaltyPage() {
+  const [advanced, setAdvanced] = useState<boolean | null>(null);
+  const [program, setProgram] = useState<LoyaltyProgram | null>(null);
+  useEffect(() => {
+    let active = true;
+    panelRpc<{ advanced_loyalty: boolean }>('get_public_panel_features')
+      .then(value => { if (active) setAdvanced(value.advanced_loyalty); })
+      .catch(() => { if (active) setAdvanced(false); });
+    readLoyaltyProgram().then(value => { if (active) setProgram(value); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  return advanced === null ? <div className="ops ops-card" role="status">Preparando tu visita…</div>
+    : advanced ? <AdvancedLoyaltyPage/> : <MirrorVisit program={program}/>;
+}
+
+function AdvancedLoyaltyPage() {
   const [program, setProgram] = useState<LoyaltyProgram | null>(null);
   const [card, setCard] = useState<LoyaltyCard | null>(null);
   const [code, setCode] = useState('');

@@ -43,6 +43,8 @@ Valida los datos estructurados y envía el sitemap en Search Console tras public
 
 ## Panel administrativo
 
+La etapa inicial se configura con [ADMIN-BASICO.md](ADMIN-BASICO.md). Aplica `panel-basico.sql` después de las migraciones que se enumeran abajo. Añade propietario básico, recepción y permisos por módulo sin eliminar el panel avanzado. Los administradores anteriores de `campaign_owners` conservan acceso completo como superadministradores; asigna las cuentas del cliente desde **Configuración → Usuarios**. La documentación de operación avanzada de esta sección corresponde a ese acceso completo.
+
 ### Instalación y acceso
 
 1. En un Supabase nuevo, abre **SQL Editor** y ejecuta `content.sql`, `visit.sql`, `reception.sql`, `mvp.sql`, `fidelidad.sql` y `cliente-oro.sql`, en ese orden. Si ya utilizas el panel anterior, empieza en el siguiente paso.

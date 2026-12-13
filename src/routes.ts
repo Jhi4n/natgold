@@ -80,7 +80,7 @@ const routeCopy = {
   },
   loyalty: {
     title: `Fidelidad | ${brand}`,
-    description: `Activa tu tarjeta de fidelidad y consulta tus visitas a ${brand}.`,
+    description: `Gracias por visitar ${brand}. Consulta promociones, Cliente de Oro e información para tu próxima visita.`,
   },
 } satisfies Record<StaticRouteKind, { title: string; description: string }>;
 

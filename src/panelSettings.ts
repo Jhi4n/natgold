@@ -4,7 +4,7 @@ export type BusinessSettings = {
   revision: number; name: string; address: string; hours: string;
   phone: string; whatsapp: string; instagram: string; maps: string;
 };
-export type TeamRole = 'owner' | 'reception';
+export type TeamRole = 'superadmin' | 'owner' | 'reception';
 export type TeamMember = { id: string; email: string; team_role: TeamRole };
 export type ClientMetrics = { registered: number; new_this_month: number; returning: number; web_clients: number };
 
