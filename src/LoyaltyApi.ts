@@ -1,12 +1,13 @@
 import { supabase } from './content';
 import { staticRoutes } from './routes';
+import type { RewardProgress } from './LoyaltyRewards';
 
 export const loyaltyPath = staticRoutes.loyalty;
 export const mirrorQrPath = `${loyaltyPath}?origen=qr-espejo`;
 
 export type LoyaltyProgram = { benefits: string | null; review_url: string | null };
 export type LoyaltySettingsData = LoyaltyProgram & { published: boolean };
-export type LoyaltyCard = { total: number; visits: { date: string; service: string }[] };
+export type LoyaltyCard = { total: number; visits: { date: string; service: string }[]; reward_progress?: RewardProgress };
 
 async function loyaltyRequest<T>(name: string, args?: Record<string, string | boolean | null>) {
   if (!supabase) throw new Error('Supabase no configurado');
@@ -33,8 +34,8 @@ export function issueLoyaltyCode(clientId: string) {
   return loyaltyRequest<string>('issue_mvp_loyalty_code', { p_client_id: clientId });
 }
 
-export function claimLoyaltyCard(code: string, token: string) {
-  return loyaltyRequest<boolean>('claim_mvp_loyalty_card', { p_code: code, p_token: token });
+export function claimLoyaltyCard(code: string, token: string, mirrorQr: boolean) {
+  return loyaltyRequest<boolean>('claim_mvp_loyalty_card', { p_code: code, p_token: token, p_mirror_qr: mirrorQr });
 }
 
 export function readLoyaltyCard(token: string) {

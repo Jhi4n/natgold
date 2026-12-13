@@ -34,6 +34,7 @@ export function useDigitalTracking(path: string) {
   useEffect(() => {
     function trackLink(event: MouseEvent) {
       if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      if (event.target.closest('[data-digital-event="promotion"]')) void recordDigitalEvent('promotion_click');
       const link = event.target.closest<HTMLAnchorElement>('a[href]');
       const kind = link && clickEvent(link);
       if (kind) void recordDigitalEvent(kind);
@@ -61,6 +62,7 @@ function initialRange() {
 const interactions = [
   ['page_views', 'Vistas de página'], ['whatsapp_clicks', 'Clics en WhatsApp'],
   ['maps_clicks', 'Clics en Cómo llegar'], ['mirror_qr_opens', 'Aperturas del QR de espejos'],
+  ['promotion_clicks', 'Clics en promociones'],
 ] as const;
 const outcomes = [
   ['confirmed_visits', 'Visitas físicas confirmadas'], ['web_clients', 'Clientes captados por la web'],
@@ -119,7 +121,7 @@ export function DigitalImpact({ revision = 0 }: { revision?: number }) {
         <h2 id="digital-interactions"><ChartNoAxesColumn size={20} aria-hidden="true"/> Interacciones digitales</h2>
         <p>Conteos aproximados de la web. El QR contabiliza las aperturas del enlace etiquetado.</p>
         <dl className="digital-impact-counts">
-          {interactions.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{numberFormat.format(report[key])}</dd></div>)}
+          {interactions.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{numberFormat.format(report[key] ?? 0)}</dd></div>)}
         </dl>
       </section>
       <section className="digital-impact-card" aria-labelledby="digital-outcomes">

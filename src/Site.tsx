@@ -3,9 +3,10 @@ import { ArrowDown, ArrowUpRight, Menu, Scissors, X } from 'lucide-react';
 import { config } from './data';
 import { resolveRoute, staticRoutes } from './routes';
 import {
-  AboutPage, ActionLink, area, BarbersPage, ContactLinks, ContactPage, GalleryPage, mapsUrl,
-  PageIntro, ServiceCards, ServicePage, ServicesPage, whatsappUrl,
+  AboutPage, ActionLink, area, BarbersPage, ContactLinks, ContactPage, GalleryPage,
+  PageIntro, ServiceCards, ServicePage, ServicesPage,
 } from './BusinessPages';
+import { BusinessProfile, useBusinessProfile } from './BusinessProfile';
 import { FromTheChair, Offers, useHighlights } from './Highlights';
 import { useDigitalTracking } from './DigitalImpact';
 import { GoldCampaignPublic } from './GoldCampaign';
@@ -46,11 +47,12 @@ function SiteHeader({ path }: { path: string }) {
 }
 
 function SiteFooter({ path }: { path: string }) {
+  const { address, hours } = useBusinessProfile();
   return <footer className="site-footer">
     <div>
       <a href={staticRoutes.home} className="brand">NAT<span>GOLD</span><small>BARBERSHOP / EC</small></a>
-      <address>{config.address && <>{config.address}<br/></>}{area}, {config.country}</address>
-      {config.hours && <p>{config.hours}</p>}
+      <address>{address && <>{address}<br/></>}{area}, {config.country}</address>
+      {hours && <p>{hours}</p>}
       <ContactLinks includeReviews/>
     </div>
     <ul className="footer-links" aria-label="Explorar NATGOLD">
@@ -62,10 +64,11 @@ function SiteFooter({ path }: { path: string }) {
 }
 
 function VisitSection({ heading, showMap = false }: { heading?: string; showMap?: boolean }) {
+  const { address, hours, maps, mapsUrl, whatsappUrl } = useBusinessProfile();
   return <Visit heading={heading} city={config.city} country={config.country}
-    address={config.address || undefined} hours={config.hours || undefined}
+    address={address || undefined} hours={hours || undefined}
     sector={config.sector || undefined} mapsUrl={mapsUrl}
-    mapsEmbedUrl={showMap ? config.mapsEmbed : undefined} whatsappUrl={whatsappUrl}/>;
+    mapsEmbedUrl={showMap && maps === config.maps ? config.mapsEmbed : undefined} whatsappUrl={whatsappUrl}/>;
 }
 
 function Gallery() {
@@ -85,7 +88,12 @@ function Promotions() {
 }
 
 export function Site({ path }: { path: string }) {
+  return <BusinessProfile><PublicSite path={path}/></BusinessProfile>;
+}
+
+function PublicSite({ path }: { path: string }) {
   const route = resolveRoute(path);
+  const { name } = useBusinessProfile();
   useDigitalTracking(route.path);
   if (route.kind === 'home') return <Home/>;
 
@@ -97,7 +105,7 @@ export function Site({ path }: { path: string }) {
       case 'gallery': return <Gallery/>;
       case 'promotions': return <Promotions/>;
       case 'visit': return <>
-        <PageIntro title={`Visítanos en ${config.city}`}><p>Planea tu visita a {config.name}.</p></PageIntro>
+        <PageIntro title={`Visítanos en ${config.city}`}><p>Planea tu visita a {name}.</p></PageIntro>
         <VisitSection heading="Cómo llegar" showMap/>
       </>;
       case 'about': return <AboutPage/>;
@@ -136,6 +144,7 @@ function Home() {
   const [pastHero, setPastHero] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const highlights = useHighlights();
+  const { name } = useBusinessProfile();
 
   useEffect(() => {
     const { hash } = window.location;
@@ -189,7 +198,7 @@ function Home() {
           </div>
         </div>
         <div className="hero-copy">
-          <div className="eyebrow">{config.name} / {area}</div>
+          <div className="eyebrow">{name} / {area}</div>
           <h1>EL ESTILO<br/>SE <em>ESCULPE.</em></h1>
           <p>Cortes de cabello y arreglo de barba en {area}.</p>
           <a className="gold" href="#asesor">Asesoramiento previo <ArrowUpRight aria-hidden="true"/></a>

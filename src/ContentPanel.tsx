@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
-  ArrowRight, ArrowUpRight, CircleAlert, ClipboardList, Ellipsis, Eye, EyeOff, History, LayoutGrid,
-  LoaderCircle, LockKeyhole, LogOut, Megaphone, Scissors, Settings, Users, Wallet,
+  ArrowRight, ArrowUpRight, BarChart3, CircleAlert, Crown, Ellipsis, Eye, EyeOff, House, ListChecks,
+  LoaderCircle, LockKeyhole, LogOut, Megaphone, Plus, Scissors, Settings, UserRound, Users, Wallet,
 } from 'lucide-react';
 import { ContentEditor } from './ContentEditor';
-import { DigitalImpact } from './DigitalImpact';
+import { AdminSettings } from './AdminSettings';
+import { ControlDashboard, StatisticsPage } from './ControlDashboard';
 import { GoldCampaignPanel } from './GoldCampaign';
-import { LoyaltySettings } from './Loyalty';
-import { BarbersManagement, Commissions, SalesDashboard, SalesHistory } from './OperationsInsights';
+import { TeamBarbers, CommissionLedger, SalesOrders } from './CommercialLedger';
 import { ReceptionPanel } from './ReceptionPanel';
 import { ClientsPage, ServiceDesk } from './ServiceDesk';
 import { VisitCampaignPanel } from './Visit';
@@ -26,26 +26,27 @@ type Access = {
 };
 
 const panelPages = [
-  { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: LayoutGrid, owner: false, description: 'Consulta las ventas y la actividad de la barbería.' },
-  { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: ClipboardList, owner: false, description: 'Registra un servicio realizado y su pago.' },
+  { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, owner: true, description: 'Resumen general de la barbería.' },
+  { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: Scissors, owner: false, description: 'Selecciona los servicios, asigna al barbero y confirma el pago.' },
+  { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, owner: false, description: 'Consulta servicios cobrados y anulaciones.' },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, owner: false, description: 'Encuentra fichas, consulta visitas y activa tarjetas de fidelidad.' },
-  { id: 'barberos', label: 'Barberos', short: null, icon: Scissors, owner: true, description: 'Gestiona el equipo y consulta su actividad.' },
-  { id: 'historial', label: 'Historial de ventas', short: 'Ventas', icon: History, owner: false, description: 'Consulta servicios cobrados y anulaciones.' },
+  { id: 'barberos', label: 'Barberos', short: null, icon: UserRound, owner: true, description: 'Gestiona el equipo y consulta su actividad.' },
   { id: 'comisiones', label: 'Comisiones', short: null, icon: Wallet, owner: true, description: 'Consulta la comisión generada por cada barbero.' },
   { id: 'promociones', label: 'Promociones', short: null, icon: Megaphone, owner: true, description: 'Gestiona las ofertas, los sorteos y las campañas del sitio.' },
+  { id: 'estadisticas', label: 'Estadísticas', short: null, icon: BarChart3, owner: true, description: 'Evalúa la actividad, la captación y la fidelidad de tus clientes.' },
   { id: 'configuracion', label: 'Configuración', short: null, icon: Settings, owner: true, description: 'Administra la fidelización y los accesos del equipo.' },
 ] as const;
 
 type PanelPage = typeof panelPages[number]['id'];
 type Page = typeof panelPages[number];
 const legacyPages = new Map<string, PanelPage>([
-  ['recepcion', 'registrar'], ['metricas', 'inicio'], ['contenido', 'promociones'], ['campana', 'promociones'],
+  ['recepcion', 'registrar'], ['metricas', 'estadisticas'], ['contenido', 'promociones'], ['campana', 'promociones'], ['historial', 'ventas'],
 ]);
 
 function PanelBrand() {
   return <div className="admin-brand">
-    <span className="admin-brand-mark"><Scissors size={21} aria-hidden="true"/></span>
-    <span><strong>NATGOLD</strong><small>BARBERSHOP</small></span>
+    <span className="admin-brand-mark"><Crown size={27} strokeWidth={1.7} aria-hidden="true"/></span>
+    <span><strong>NAT<span>GOLD</span></strong><small>BARBERSHOP / EC</small></span>
   </div>;
 }
 function SiteLink({ newTab = false }: { newTab?: boolean }) {
@@ -94,9 +95,12 @@ function SignIn({ onSubmit, busy, message }: {
   </>;
 }
 
-function PromotionsWorkspace({ revision, onChanged }: { revision: number; onChanged: () => void }) {
+function PromotionsWorkspace({ revision, onChanged, section }: { revision: number; onChanged: () => void; section?: string }) {
   const tabs = [['ofertas', 'Publicaciones'], ['oro', 'Cliente de Oro'], ['visitanos', 'Asesoría Visítanos']] as const;
-  const [tab, setTab] = useState<typeof tabs[number][0]>(() => window.location.hash === '#campana' ? 'visitanos' : 'ofertas');
+  const [tab, setTab] = useState<typeof tabs[number][0]>('ofertas');
+  useEffect(() => {
+    if (section === 'oro' || section === 'visitanos') setTab(section);
+  }, [section]);
   return <div className="ops ops-stack">
     <div className="ops-actions" aria-label="Gestión de promociones">{tabs.map(([id, label]) =>
       <button key={id} type="button" className="ops-button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</div>
@@ -127,30 +131,27 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const [archive, setArchive] = useState(false);
   const owner = access?.owner === 'allowed';
   const receptionAllowed = access?.reception === 'allowed';
+  const [requestedId, section] = requestedPage.split('/', 2);
   const pages = panelPages.filter(page => owner || (receptionAllowed && !page.owner));
-  const current = pages.find(page => page.id === (legacyPages.get(requestedPage) ?? requestedPage)) ?? pages[0];
+  const current = pages.find(page => page.id === (legacyPages.get(requestedId) ?? requestedId)) ?? pages[0];
   const active = current?.id;
+  const accountName = typeof session.user.user_metadata?.display_name === 'string'
+    ? session.user.user_metadata.display_name.trim() : '';
   const onChanged = () => setRevision(previous => previous + 1);
   const views = {
-    inicio: <div className="ops-stack"><SalesDashboard owner={owner} revision={revision}/>
-      {owner && <section className="ops-stack" aria-labelledby="ops-impact-heading"><h2 className="ops-section-heading" id="ops-impact-heading">Impacto digital</h2>
-        <DigitalImpact revision={revision}/></section>}</div>,
-    registrar: <ServiceDesk revision={revision} onChanged={onChanged}/>,
-    clientes: <ClientsPage revision={revision} onChanged={onChanged}/>,
-    barberos: <BarbersManagement revision={revision} onChanged={onChanged}/>,
-    historial: <SalesHistory owner={owner} revision={revision} onChanged={onChanged}/>,
-    comisiones: <Commissions revision={revision}/>,
-    promociones: <PromotionsWorkspace revision={revision} onChanged={onChanged}/>,
-    configuracion: <div className="ops ops-stack"><LoyaltySettings/>
-      <section className="ops-card ops-stack"><h2>Accesos del equipo</h2>
-        <p>Propietario · Administra ventas, publicaciones, equipo, comisiones y configuración.</p>
-        <p>Recepción · Registra servicios y pagos, administra fichas y consulta ventas.</p>
-        <p>Asigna los roles desde las tablas de permisos del proyecto en Supabase.</p>
-      </section>
-      {receptionAllowed && <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Fichas de recepción anteriores</h2>
+    inicio: <ControlDashboard owner={owner} revision={revision}/>,
+    registrar: <ServiceDesk owner={owner} revision={revision} onChanged={onChanged}/>,
+    clientes: <ClientsPage owner={owner} revision={revision} onChanged={onChanged} createRequest={active === 'clientes' && section === 'nuevo' ? requestedPage : undefined}/>,
+    barberos: <TeamBarbers revision={revision} onChanged={onChanged}/>,
+    ventas: <SalesOrders owner={owner} revision={revision} onChanged={onChanged} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
+      initialBarber={active === 'ventas' && section?.startsWith('barbero-') ? section.slice(8) : undefined}/>,
+    comisiones: <CommissionLedger revision={revision} onChanged={onChanged}/>,
+    promociones: <PromotionsWorkspace revision={revision} onChanged={onChanged} section={active === 'promociones' ? requestedId === 'campana' ? 'visitanos' : section : undefined}/>,
+    estadisticas: <StatisticsPage revision={revision}/>,
+    configuracion: <AdminSettings revision={revision} currentUser={session.user.id} onChanged={onChanged} section={active === 'configuracion' ? section : undefined}
+      archive={receptionAllowed && <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Fichas de recepción anteriores</h2>
         <button type="button" className="ops-button" aria-expanded={archive} onClick={() => setArchive(value => !value)}>{archive ? 'Ocultar' : 'Abrir archivo'}</button>
-      </div>{archive && <ReceptionPanel view="metrics"/>}</section>}
-    </div>,
+      </div>{archive && <ReceptionPanel view="metrics"/>}</section>}/>,
   };
 
   useEffect(() => {
@@ -168,22 +169,15 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   }, [active]);
 
   return <div className={`admin-workspace${pages.length > 1 ? ' admin-workspace-navigation' : ''}`}>
-    <header className="admin-topbar">
-      <PanelBrand/>
-      <div className="admin-topbar-actions">
-        <SiteLink newTab/>
-        {access && pages.length > 0 && <span className="admin-role">{owner ? 'Propietario' : 'Recepción'}</span>}
-        {session.user.email && <span className="admin-account" title={session.user.email}>{session.user.email}</span>}
-        <button className="admin-sign-out" type="button" onClick={logout} disabled={logoutBusy} aria-label="Cerrar sesión">
-          <LogOut size={18} aria-hidden="true"/><span>{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</span>
-        </button>
-      </div>
-    </header>
     <div className={pages.length ? 'admin-layout' : 'admin-layout admin-layout-empty'}>
       {pages.length > 0 && <aside className="admin-sidebar">
-        <nav className="admin-nav admin-nav-desktop" aria-label="Secciones del panel">
-          {pages.map(page => <PageLink page={page} active={active} key={page.id}/>)}
-        </nav>
+        <div className="admin-sidebar-inner">
+          <PanelBrand/>
+          <nav className="admin-nav admin-nav-desktop" aria-label="Secciones del panel">
+            {pages.map(page => <PageLink page={page} active={active} key={page.id}/>)}
+          </nav>
+          <div className="admin-sidebar-footer"><SiteLink newTab/></div>
+        </div>
         <nav className="admin-nav admin-nav-mobile" aria-label="Secciones del panel móvil"
           onKeyDown={event => { if (event.key === 'Escape' && more) { setMore(false); document.getElementById('admin-more')?.focus(); } }}>
           {pages.filter(page => page.short).map(page => <PageLink page={page} active={active} key={page.id} mobile onSelect={() => setMore(false)}/>)}
@@ -197,15 +191,31 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
         </nav>
       </aside>}
       <main className="admin-main">
+        <header className="admin-topbar">
+          <div className={`admin-workspace-brand${current ? '' : ' admin-workspace-brand-visible'}`}><PanelBrand/></div>
+          {current && <div className="admin-page-title" key={active}>
+            {active !== 'inicio' && <span className="admin-page-icon"><current.icon size={31} strokeWidth={1.7} aria-hidden="true"/></span>}
+            <div><h1>{active === 'inicio' ? 'Panel de control' : current.label}</h1><p>{current.description}</p></div>
+          </div>}
+          <div className="admin-topbar-actions">
+            {current && active !== 'registrar' && <a className="admin-quick-sale" href="#registrar" aria-label="Registrar servicio">
+              <Plus size={19} aria-hidden="true"/><span>Registrar servicio</span>
+            </a>}
+            {current && <div className="admin-profile">
+              <span className="admin-profile-mark">{owner ? <Crown size={22} aria-hidden="true"/> : <UserRound size={20} aria-hidden="true"/>}</span>
+              <span className="admin-profile-text">
+                <strong>{owner ? 'Administrador' : 'Recepción'}</strong>
+                {(accountName || session.user.email) && <small title={session.user.email}>{accountName || session.user.email}</small>}
+              </span>
+            </div>}
+            {!current && <SiteLink newTab/>}
+            <button className="admin-sign-out" type="button" onClick={logout} disabled={logoutBusy} aria-label="Cerrar sesión" title="Cerrar sesión">
+              <LogOut size={18} aria-hidden="true"/>
+            </button>
+          </div>
+        </header>
         {message && <p className="admin-feedback" role="alert"><CircleAlert size={17} aria-hidden="true"/>{message}</p>}
         {current ? <>
-          <div className="admin-page-title" key={active}>
-            <span className="admin-page-icon"><current.icon size={24} aria-hidden="true"/></span>
-            <div>
-              <h1>{current.label}</h1>
-              <p>{current.description}</p>
-            </div>
-          </div>
           {pages.filter(page => active === page.id || opened.includes(page.id)).map(page =>
             <div key={page.id} className="admin-view" hidden={active !== page.id}>{views[page.id]}</div>)}
         </> : access === null ? <PanelNotice title="Comprobando permisos…" loading/>

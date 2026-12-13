@@ -41,15 +41,16 @@ Después del despliegue, comprueba las URLs directas, los metadatos, el sitemap,
 
 Valida los datos estructurados y envía el sitemap en Search Console tras publicar. [Datos de empresa en Google](https://developers.google.com/search/docs/appearance/establish-business-details) · [Guía de sitemaps](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)
 
-## Panel administrativo MVP
+## Panel administrativo
 
 ### Instalación y acceso
 
-1. En Supabase, abre **SQL Editor**. Para un proyecto nuevo, ejecuta `content.sql`, `visit.sql` y `reception.sql` en ese orden. Si NATGOLD ya usa esas migraciones, continúa con el siguiente paso.
-2. Ejecuta [mvp.sql](mvp.sql), [fidelidad.sql](fidelidad.sql) y [cliente-oro.sql](cliente-oro.sql), en ese orden. Cada archivo instala una parte del panel en el mismo proyecto Supabase. Las fichas anteriores de recepción siguen en `reception_visits`. Las ventas y visitas validadas del MVP empiezan con los servicios que el equipo registre en el nuevo flujo.
-3. En **Authentication → Users**, toma el UID de cada cuenta. Agrega el del propietario a `public.campaign_owners` y el de cada recepcionista a `public.reception_staff`. Si antes usabas `content_editors` para acceder, asigna el rol correspondiente. El rol del propietario habilita las publicaciones.
-4. Mantén `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en local y en Vercel. Usa la clave pública de Supabase en esas variables. Despliega el código e inicia sesión en `/?panel=1`.
-5. En **Barberos**, crea los perfiles reales y asigna sus porcentajes. En **Configuración**, revisa la dirección del QR y añade los beneficios y el enlace de reseñas oficial cuando estén confirmados.
+1. En un Supabase nuevo, abre **SQL Editor** y ejecuta `content.sql`, `visit.sql`, `reception.sql`, `mvp.sql`, `fidelidad.sql` y `cliente-oro.sql`, en ese orden. Si ya utilizas el panel anterior, empieza en el siguiente paso.
+2. Aplica [panel-operaciones.sql](panel-operaciones.sql), [panel-configuracion.sql](panel-configuracion.sql), [panel-fidelidad.sql](panel-fidelidad.sql), [panel-campanas.sql](panel-campanas.sql) y [panel-reportes.sql](panel-reportes.sql), en ese orden. Las ventas anteriores conservan sus importes y comisiones y aparecen como ventas de un servicio. Las fichas del primer registro de recepción quedan en su archivo histórico.
+3. Crea las cuentas en **Authentication → Users**. El primer administrador se autoriza por UID en `public.campaign_owners`. Después puede asignar roles a las cuentas existentes desde **Configuración → Usuarios**. Los accesos de recepción que ya están en `public.reception_staff` siguen vigentes.
+4. Copia [.env.example](.env.example) a `.env.local` y completa los valores. En Vercel usa las mismas variables con la clave **pública**. Ejecuta `npm install` y `npm run dev` para probar `/?panel=1`. Publica el código después de aplicar las migraciones.
+5. Completa los precios reales y activa los pagos disponibles en **Configuración → Catálogo y pagos**. Agrega o actualiza a los barberos con su comisión y, si aplica, sus precios particulares. El catálogo operativo se instala con los nombres de servicios existentes. El administrador fija sus precios antes de que recepción los pueda cobrar.
+6. Revisa los datos públicos del local en **Configuración → Negocio**. Completa en **Fidelización** el enlace de reseñas, los beneficios y las reglas de sellos cuando estén aprobadas.
 
 Para asignar los permisos en **SQL Editor**, ejecuta la sentencia que corresponde a cada cuenta con su UID real.
 
@@ -63,36 +64,43 @@ values ('UID_DE_RECEPCION') on conflict do nothing;
 
 ### Operación diaria
 
-- **Registrar servicio** guarda servicio, barbero, importe, pago, canal y hora del servidor. Puedes registrar una venta anónima, buscar un cliente o crear su ficha. La edad y los intereses son opcionales. Una promoción vigente se puede aplicar a su servicio asociado por el importe publicado.
-- **Clientes** muestra el consentimiento de contacto, fecha de alta, canal de adquisición y los servicios registrados. Las visitas, el gasto y el barbero habitual se calculan con ventas válidas. La ficha requiere nombre o celular. Cada celular ecuatoriano se normaliza para reducir duplicados.
-- **Barberos, Historial de ventas y Comisiones** muestran actividad por período. La venta conserva el porcentaje y la comisión del momento del cobro. El propietario puede anular una venta con motivo. Las anulaciones se conservan en el historial y se descuentan de los indicadores.
-- **Inicio** permite consultar hoy, este mes, los últimos 30 días o un período personalizado en hora de Guayaquil. Los clientes nuevos completaron su primera venta válida en el período. Los recurrentes ya tenían una venta válida anterior. Cada cliente identificado se cuenta una vez por período. Los ingresos después de comisiones descuentan exclusivamente la comisión del barbero.
-- **Segmentos y promociones**, en Inicio, agrupa los clientes atendidos por edad e interés informado e indica cuántos dieron permiso de contacto. También muestra cuántas ventas aplicaron cada promoción.
+- **Registrar servicio** guarda una venta ocasional o identificada, con uno o más servicios, barbero y promoción por línea, método de pago y origen. Recepción cobra el precio configurado o la promoción vigente. El administrador puede ajustar el precio. El canal de adquisición de la ficha y el canal de llegada para una venta se registran por separado.
+- **Ventas** permite buscar por cliente, celular o servicio, y filtrar por fecha, barbero, servicio y pago. El administrador puede exportar el resultado a CSV y anular una venta indicando el motivo. La anulación conserva el registro y ajusta los indicadores, visitas y comisiones pendientes.
+- **Clientes** muestra consentimiento, fecha de alta, canal de adquisición, visitas, gasto, frecuencia y barberos que atendieron al cliente. La ficha requiere nombre o celular. La normalización y el índice único del celular ayudan a prevenir duplicados.
+- **Barberos** permite controlar el estado activo, precios por servicio, fotografía, porcentaje fijo y actividad por período. **Comisiones** conserva la tasa de cada servicio, muestra importes generados, pagados y pendientes y registra liquidaciones manuales. Una comisión ya liquidada queda vinculada a su pago aunque se anule la venta.
+- **Inicio** muestra ingresos del día y del mes, actividad del período, servicios, clientes, comisiones, comparaciones, últimas ventas, QR y Cliente de Oro. Las observaciones usan reglas y datos suficientes. Los períodos se calculan en hora de Guayaquil.
+- **Estadísticas** agrupa ingresos, demanda por día y hora, rendimiento del equipo y captación. La sección **Segmentos y promociones** conserva los desgloses de edad, interés, permisos de contacto y promociones utilizadas. Un cliente nuevo completó su primera venta válida en el período. Un cliente recurrente tenía una venta válida anterior. Los informes digitales separan vistas y clics de ventas confirmadas. El avance de recuperación considera ingresos de clientes cuyo canal registrado es web, menos sus comisiones. El descuento ya forma parte del importe cobrado. Los premios se contabilizan como entregas o canjes y los demás gastos quedan fuera del cálculo.
 - **Promociones** reúne las publicaciones de videos, ofertas y sorteos, Cliente de Oro y Asesoría Visítanos. El propietario revisa y publica las campañas.
 
 ### Fidelidad, QR e impacto digital
 
 - Vincula el QR de los espejos a `https://TU_DOMINIO/fidelidad?origen=qr-espejo`. La dirección lista para copiar se muestra en **Configuración**. Conserva el parámetro `origen` si el QR existente usa una redirección editable.
-- Para activar una tarjeta, abre **Clientes**, verifica la ficha y entrega a su titular el enlace o el código de un solo uso. Caduca en 15 minutos. La activación más reciente reemplaza el acceso previo. La tarjeta muestra servicios válidos vinculados a la ficha y conserva el acceso en el navegador que la activó.
-- En **Promociones → Cliente de Oro**, guarda la meta de visitas, el premio y las condiciones, y luego aprueba la publicación. Recepción selecciona **Sitio web**, identifica al cliente y marca la visita elegible al registrar el servicio. La visita válida que alcanza la meta determina al ganador. Si se anula una visita antes de la entrega, el conteo se recalcula. El propietario confirma la entrega y conserva el ganador registrado.
-- En **Inicio → Impacto digital**, compara durante 30 días las vistas y clics con los servicios válidos, los clientes cuyo canal de adquisición registrado fue la web y los ingresos de esas fichas. Las aperturas contabilizan el enlace etiquetado del QR. Estas interacciones son aproximadas y se miden por separado de los cobros. Registra la fecha de inicio del piloto y filtra ese período tras los primeros 30 días.
+- Para activar una tarjeta, abre **Clientes**, verifica la ficha y entrega a su titular el enlace o el código de un solo uso. Caduca en 15 minutos. La activación más reciente reemplaza el acceso previo. Una activación desde el enlace etiquetado se contabiliza por separado de las aperturas del QR.
+- La tarjeta registra un sello por venta válida pagada que incluya un servicio elegible. El administrador configura la meta y el premio. Recepción confirma el canje en **Clientes** cuando entrega el beneficio. Cambiar la meta o el servicio abre un nuevo ciclo de sellos y conserva los canjes anteriores.
+- En **Promociones → Cliente de Oro**, guarda la meta, el premio y las condiciones, y aprueba la publicación. Recepción selecciona **Página web**, identifica al cliente y marca la venta elegible. Cada cliente cuenta una vez por campaña. Quien completa la meta recibe el premio y el administrador registra la entrega. El historial conserva las participaciones, cierres y ganadores al iniciar otro ciclo.
+- En **Estadísticas**, selecciona los primeros 30 días de operación para evaluar captación digital y visitas confirmadas. Las cifras digitales son aproximadas. La atribución usa la información registrada en la ficha y en la venta.
 
 ### Datos y permisos
 
 | Migración | Datos y responsabilidades |
 | --- | --- |
-| `mvp.sql` | Clientes, catálogo operativo, barberos, ventas y comisiones históricas. RPC para registrar, anular y consultar datos. |
-| `fidelidad.sql` | Configuración pública, códigos caducables, tarjetas privadas e interacciones digitales agregadas por día. |
-| `cliente-oro.sql` | Aprobación, conteo de ventas elegibles, ganador y entrega del premio. |
+| `panel-operaciones.sql` | Cabeceras de venta y líneas compatibles con el historial anterior, precios por servicio y barbero, pagos habilitados y liquidaciones. |
+| `panel-configuracion.sql` | Perfil del negocio, asignación de roles y métricas de clientes. |
+| `panel-fidelidad.sql` | Activaciones atribuidas al QR, reglas de sellos, progreso y canjes. |
+| `panel-campanas.sql` | Un cliente por ciclo, cierre, archivo, reinicio e historial de Cliente de Oro. |
+| `panel-reportes.sql` | Tendencias comerciales, períodos comparables, atribución web y eventos de interacción. |
 
-Supabase Auth identifica al usuario. Las funciones y políticas del servidor verifican el rol. Recepción administra clientes, registra servicios y pagos y consulta los datos operativos. El propietario también puede modificar comisiones, publicar, anular ventas y cambiar la configuración. Las tablas privadas carecen de acceso directo desde el navegador. La tarjeta devuelve únicamente la cantidad, la fecha y el nombre del servicio de sus visitas. Los códigos y tokens de tarjeta se almacenan como hashes. La clave de cada intento de venta permite reintentar el mismo envío sin crear otra fila.
+La interfaz usa módulos React y la base es PostgreSQL en Supabase. Supabase Auth identifica a los usuarios y las funciones y políticas verifican sus permisos. Recepción puede consultar su registro de ventas y las fichas necesarias para atender a clientes. El administrador tiene acceso a reportes, comisiones, exportación, configuración y anulaciones. Los códigos y tokens de tarjeta se almacenan como hashes. El registro de varias líneas usa una transacción y un identificador de reintento. Cada comisión puede pertenecer a una sola liquidación.
 
 ### Pruebas
 
-- Compilación TypeScript y Vite con las rutas públicas prerenderizadas, incluida `/fidelidad`.
-- Pruebas locales de PostgreSQL con las migraciones juntas. Se verificaron roles, promociones, celulares repetidos, reintentos de venta, comisiones históricas, anulaciones, activación de tarjeta, privacidad, Cliente de Oro e impacto digital.
-- Pruebas en Chrome con datos locales de prueba. Se verificaron las vistas de propietario y recepción, el menú móvil, una venta anónima, su anulación, la activación de fidelidad y el contador público.
-- Tras aplicar las migraciones a Supabase, verifica con cada cuenta del equipo. Comprueba también el QR impreso, el enlace oficial de reseñas y los importes de un día antes de empezar el piloto.
+- Compilación TypeScript y Vite con 15 rutas públicas prerenderizadas, incluida `/fidelidad`.
+- PostgreSQL local con instalaciones repetidas y registros anteriores. Se verificaron roles, precios, promociones, venta multilínea atómica, reintentos, liquidación única, anulaciones, campañas, configuración, QR, sellos, canjes y reportes.
+- Chrome en escritorio y celular con datos aislados. Se verificaron Inicio, Estadísticas, navegación móvil, búsqueda de cliente, registro ocasional y registro de dos servicios con distintos barberos, promoción, transferencia y Cliente de Oro. También se verificaron el CSV, la anulación, la liquidación manual, los métodos de pago y los datos públicos de contacto. Dos pulsaciones enviaron una sola venta.
+
+### Puesta en marcha
+
+Aplica las migraciones y prueba una venta con cada rol en la instancia de Supabase que usará la barbería. El QR impreso debe apuntar al enlace de Configuración. Confirma el catálogo y sus precios, los horarios, el enlace de reseñas, los datos de contacto y las condiciones reales de los beneficios. Los datos públicos editados desde el panel se cargan al abrir la web. La dirección y los metadatos que se generan en la compilación se mantienen en `src/data.ts`.
 
 ## Videos, ofertas y sorteos
 
@@ -112,7 +120,7 @@ El panel muestra las vistas de la tarjeta, los clics en Cómo llegar y WhatsApp,
 
 ## Fichas de recepción anteriores
 
-Las métricas del registro anterior se consultan desde **Configuración → Fichas de recepción anteriores** con una cuenta habilitada como propietario y recepción. El nuevo registro operativo se realiza en **Registrar servicio**.
+Las métricas del registro anterior se consultan desde **Configuración → Negocio → Fichas de recepción anteriores** con una cuenta habilitada como administrador y recepción. El nuevo registro operativo se realiza en **Registrar servicio**.
 
 ## Roadmap interno
 

@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from './content';
 
-type DigitalEvent = 'page_view' | 'whatsapp_click' | 'maps_click' | 'mirror_qr';
+type DigitalEvent = 'page_view' | 'whatsapp_click' | 'maps_click' | 'mirror_qr' | 'promotion_click';
 
 export type DigitalImpactReport = {
   page_views: number;
@@ -12,6 +12,13 @@ export type DigitalImpactReport = {
   confirmed_visits: number;
   web_visits: number;
   web_revenue: number;
+  promotion_clicks?: number;
+  qr_registrations?: number;
+  arrivals_from_web?: number;
+  web_commissions?: number;
+  web_discounts?: number;
+  campaign_rewards?: number;
+  loyalty_rewards?: number;
 };
 
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;

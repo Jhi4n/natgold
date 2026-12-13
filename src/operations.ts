@@ -1,8 +1,9 @@
 import { supabase } from './content';
 
 export const channels = {
-  unknown: 'Sin registrar', walk_in: 'Pasó por el local', web: 'Sitio web', google: 'Google / Maps',
-  whatsapp: 'WhatsApp', instagram: 'Instagram', referral: 'Recomendación', qr: 'QR del local', other: 'Otro',
+  unknown: 'No especificado', walk_in: 'Pasó por el local', web: 'Página web', google: 'Google Maps',
+  whatsapp: 'WhatsApp', instagram: 'Instagram', tiktok: 'TikTok', referral: 'Recomendación',
+  regular: 'Cliente habitual', qr: 'QR del local', other: 'Otro',
 } as const;
 
 export const payments = { cash: 'Efectivo', transfer: 'Transferencia', card: 'Tarjeta', other: 'Otro' } as const;
@@ -25,12 +26,9 @@ export type Sale = {
   commission_percent: number | null; commission_amount: number | null; gold_eligible: boolean;
   created_at: string; voided_at: string | null; void_reason: string | null;
 };
-export type SaleInput = {
-  client_id: string | null; service_id: number; barber_id: string; amount: number;
-  payment_method: Payment; channel: Channel; promotion_id: string | null; gold_eligible: boolean;
-};
 export type ClientHistory = {
   visits: number; last_visit: string | null; total_spent: number; usual_barber: string | null;
+  visits_last_30_days?: number;
   services: Sale[];
 };
 export type SalesSummary = {
@@ -84,16 +82,8 @@ async function writeRow<T>(name: string, args: Record<string, unknown>) {
 
 export const searchClients = (query: string) => rpc<Client[]>('search_mvp_clients', { p_query: query, p_limit: 30 });
 export const getClientHistory = (id: string) => rpc<ClientHistory>('get_mvp_client_history', { p_client_id: id });
-export const getBarbers = () => rpc<Barber[]>('get_mvp_barbers');
 export const getSalesSummary = (range: DateRange) =>
   rpc<SalesSummary>('get_mvp_dashboard', { p_from: range.from, p_to: range.to });
-
-export async function getServices() {
-  if (!supabase) throw new Error('Supabase no configurado');
-  const { data, error } = await supabase.from('mvp_services').select('id,slug,name').eq('active', true).order('id');
-  if (error) throw error;
-  return data as Service[];
-}
 
 export function saveClient(id: string, client: ClientInput, expectedUpdatedAt: string | null) {
   return writeRow<Client>('save_mvp_client', {
@@ -102,26 +92,6 @@ export function saveClient(id: string, client: ClientInput, expectedUpdatedAt: s
     p_expected_updated_at: expectedUpdatedAt,
   });
 }
-
-export function saveBarber(id: string, name: string, active: boolean, percent: number) {
-  return writeRow<Barber>('save_mvp_barber', {
-    p_id: id, p_name: name, p_active: active, p_commission_percent: percent,
-  });
-}
-
-export function recordSale(id: string, sale: SaleInput) {
-  return writeRow<Sale>('record_mvp_sale', {
-    p_id: id, p_client_id: sale.client_id, p_service_id: sale.service_id, p_barber_id: sale.barber_id,
-    p_amount: sale.amount, p_payment_method: sale.payment_method, p_channel: sale.channel,
-    p_promotion_id: sale.promotion_id, p_gold_eligible: sale.gold_eligible,
-  });
-}
-
-export const getSales = (range: DateRange, barber: string, offset = 0) =>
-  rpc<Sale[]>('get_mvp_sales', { p_from: range.from, p_to: range.to, p_barber_id: barber || null, p_limit: 50, p_offset: offset });
-
-export const voidSale = (id: string, reason: string) =>
-  writeRow<Sale>('void_mvp_sale', { p_id: id, p_reason: reason });
 
 export function operationError(error: unknown, fallback: string, migration = 'mvp.sql') {
   if (error && typeof error === 'object' && 'code' in error) {

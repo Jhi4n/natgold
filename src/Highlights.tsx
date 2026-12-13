@@ -3,7 +3,8 @@ import { ArrowUpRight, Play } from 'lucide-react';
 import { emptyContent, httpsUrl, offerTime, readContent, videoPlayer } from './content';
 import type { Offer, Video } from './content';
 import { services } from './data';
-import { ActionLink, whatsappUrl } from './BusinessPages';
+import { ActionLink } from './BusinessPages';
+import { useBusinessProfile } from './BusinessProfile';
 import { servicePath, staticRoutes } from './routes';
 
 const usd = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
@@ -105,6 +106,7 @@ export function FromTheChair({ videos, featured, linkToGallery = false }: {
 }
 
 export function Offers({ offers, linkToPage = false }: { offers: Offer[]; linkToPage?: boolean }) {
+  const { whatsappUrl } = useBusinessProfile();
   return (
     <section id="ofertas" className="light highlights" aria-labelledby="offers-title">
       <h2 id="offers-title">{linkToPage ? <>PROMOCIONES Y <em>SORTEOS.</em></> : 'Vigentes'}</h2>
@@ -126,7 +128,7 @@ export function Offers({ offers, linkToPage = false }: { offers: Offer[]; linkTo
                 <p>{offer.terms}</p>
                 <p className="promo-caption">Hasta el {expiry.format(offerTime(offer.ends))} (Ecuador)</p>
               </div>
-              <a className="promo-ticket" href={raffleUrl ?? inquiry}>
+              <a className="promo-ticket" data-digital-event="promotion" href={raffleUrl ?? inquiry}>
                 <span>{raffleUrl ? 'Ver bases del sorteo' : raffle ? 'Consultar en el local' : 'Consultar promoción'}
                   <ArrowUpRight size={17} aria-hidden="true"/>
                 </span>

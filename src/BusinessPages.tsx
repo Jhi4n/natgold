@@ -2,19 +2,16 @@ import type { ReactNode } from 'react';
 import { ArrowUpRight, Clock, Instagram, MapPin, MessageCircle, Phone, Star } from 'lucide-react';
 import { barbers, config, gallery, services } from './data';
 import { httpsUrl } from './content';
+import { useBusinessProfile } from './BusinessProfile';
 import { servicePath, staticRoutes } from './routes';
 
 export type Service = typeof services[number];
 
 export const area = [config.sector, config.city].filter(Boolean).join(', ');
-export const mapsUrl = httpsUrl(config.maps)?.href;
-export const instagramUrl = httpsUrl(config.instagram)?.href;
 export const reviewUrl = httpsUrl(config.reviewUrl)?.href;
-export const whatsappUrl = /^[1-9]\d{7,14}$/.test(config.whatsapp) ? `https://wa.me/${config.whatsapp}` : undefined;
-const phoneUrl = /^\+[1-9]\d{7,14}$/.test(config.phone) ? `tel:${config.phone}` : undefined;
 const dollars = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
 
-export function serviceInquiry(service: Service) {
+function serviceInquiry(service: Service, whatsappUrl?: string) {
   if (!whatsappUrl) return staticRoutes.visit;
   const message = `Hola, vengo desde la web de NATGOLD. Quisiera consultar por ${service.name.toLowerCase()}.`;
   return `${whatsappUrl}?text=${encodeURIComponent(message)}`;
@@ -27,18 +24,20 @@ export function ActionLink({ href, children, secondary = false }: { href: string
 }
 
 export function PageIntro({ title, children }: { title: string; children?: ReactNode }) {
+  const { name } = useBusinessProfile();
   return <section className="page-intro">
-    <p className="eyebrow">{config.name} / {area}</p>
+    <p className="eyebrow">{name} / {area}</p>
     <h1>{title}</h1>
     {children && <div className="page-lead">{children}</div>}
   </section>;
 }
 
 export function ContactLinks({ includeReviews = false }: { includeReviews?: boolean }) {
+  const { mapsUrl, whatsappUrl, phoneUrl, instagramUrl, phone } = useBusinessProfile();
   return <div className="local-links">
     {mapsUrl && <a href={mapsUrl}><MapPin size={18} aria-hidden="true"/> Cómo llegar en Google Maps</a>}
     {whatsappUrl && <a href={whatsappUrl}><MessageCircle size={18} aria-hidden="true"/> WhatsApp</a>}
-    {phoneUrl && <a href={phoneUrl}><Phone size={18} aria-hidden="true"/> {config.phone}</a>}
+    {phoneUrl && <a href={phoneUrl}><Phone size={18} aria-hidden="true"/> {phone}</a>}
     {instagramUrl && <a href={instagramUrl}><Instagram size={18} aria-hidden="true"/> Instagram</a>}
     {includeReviews && reviewUrl && <a href={reviewUrl} data-digital-event="ignore"><Star size={18} aria-hidden="true"/> Dejar una reseña en Google</a>}
   </div>;
@@ -74,6 +73,7 @@ export function ServicesPage() {
 }
 
 export function ServicePage({ service }: { service: Service }) {
+  const { whatsappUrl } = useBusinessProfile();
   const photos = gallery.filter(photo => photo.serviceSlug === service.slug);
   return <>
     <PageIntro title={service.name}>
@@ -81,7 +81,7 @@ export function ServicePage({ service }: { service: Service }) {
       <p className="service-duration"><Clock size={18} aria-hidden="true"/> {service.duration} minutos estimados
         {service.price !== null && <> · {dollars.format(service.price)}</>}
       </p>
-      <ActionLink href={serviceInquiry(service)}>{whatsappUrl ? 'Consultar por WhatsApp' : 'Planear mi visita'}</ActionLink>
+      <ActionLink href={serviceInquiry(service, whatsappUrl)}>{whatsappUrl ? 'Consultar por WhatsApp' : 'Planear mi visita'}</ActionLink>
     </PageIntro>
     <section className="page-section service-detail">
       {photos.length > 0 ? <GalleryGrid photos={photos}/> : <figure className="service-photo">
@@ -147,9 +147,10 @@ export function GalleryPage({ children }: { children: ReactNode }) {
 }
 
 export function AboutPage() {
+  const { name } = useBusinessProfile();
   return <>
     <PageIntro title="El estilo se esculpe">
-      <p>{config.name} es una barbería en {area}. Aquí puedes hablar con tu barbero de lo que buscas y elegir el corte o el arreglo de barba que se adapte a tu estilo.</p>
+      <p>{name} es una barbería en {area}. Aquí puedes hablar con tu barbero de lo que buscas y elegir el corte o el arreglo de barba que se adapte a tu estilo.</p>
       <ActionLink href={staticRoutes.barbers}>Conoce al equipo</ActionLink>
     </PageIntro>
     <section className="page-section about-visit">
@@ -161,16 +162,17 @@ export function AboutPage() {
 }
 
 export function ContactPage() {
+  const details = useBusinessProfile();
   return <>
     <PageIntro title="Contacto">
       <p>Habla con NATGOLD BARBERSHOP para consultar por un servicio o preparar tu visita en {area}.</p>
     </PageIntro>
     <section className="page-section contact-details" aria-label="Datos de contacto">
-      <h2>{config.name}</h2>
-      <address>{config.address && <>{config.address}<br/></>}{area}, {config.country}</address>
-      {config.hours && <p>{config.hours}</p>}
+      <h2>{details.name}</h2>
+      <address>{details.address && <>{details.address}<br/></>}{area}, {config.country}</address>
+      {details.hours && <p>{details.hours}</p>}
       <ContactLinks includeReviews/>
-      {!mapsUrl && !whatsappUrl && !phoneUrl && !instagramUrl && <p>Los canales de contacto se publicarán cuando estén confirmados.</p>}
+      {!details.mapsUrl && !details.whatsappUrl && !details.phoneUrl && !details.instagramUrl && <p>Los canales de contacto se publicarán cuando estén confirmados.</p>}
       <ActionLink href={staticRoutes.visit} secondary>Ver información de la visita</ActionLink>
     </section>
   </>;

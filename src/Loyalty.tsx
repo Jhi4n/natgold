@@ -7,6 +7,8 @@ import {
 } from './LoyaltyApi';
 import type { LoyaltyCard, LoyaltyProgram, LoyaltySettingsData } from './LoyaltyApi';
 import { formatSaleDate, operationError } from './operations';
+import { LoyaltyStampCard } from './LoyaltyRewards';
+import { staticRoutes } from './routes';
 import './operations.css';
 
 const tokenKey = 'natgold-loyalty-card';
@@ -144,7 +146,8 @@ export function LoyaltyPage() {
     setMessage('');
     try {
       const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
-      const valid = await claimLoyaltyCard(code, token);
+      const mirrorQr = new URLSearchParams(window.location.search).get('origen') === 'qr-espejo';
+      const valid = await claimLoyaltyCard(code, token, mirrorQr);
       if (!valid) { setError('El código venció o ya fue utilizado. Pide uno nuevo en recepción.'); return; }
       try { localStorage.setItem(tokenKey, token); }
       catch { setMessage('Tu navegador bloquea el almacenamiento. Podrás ver la tarjeta mientras esta página siga abierta.'); }
@@ -187,8 +190,10 @@ export function LoyaltyPage() {
     </form>}
     {error && <p role="alert" className="ops-error">{error}</p>}
     {message && <p role="status" className="ops-success">{message}</p>}
+    {card?.reward_progress && <LoyaltyStampCard progress={card.reward_progress}/>}
     {program?.benefits && <section className="ops-card ops-stack"><h2><Gift size={20} aria-hidden="true"/> Beneficios</h2><p className="ops-preline">{program.benefits}</p></section>}
     <div className="ops-actions">
+      <a className="ops-button" href={staticRoutes.promotions}>Ver promociones <ArrowUpRight size={16} aria-hidden="true"/></a>
       {program?.review_url && <a className="ops-button" href={program.review_url} target="_blank" rel="noopener noreferrer"
         data-digital-event="ignore">Dejar una reseña en Google <ArrowUpRight size={16}/></a>}
       <button className="ops-button" type="button" onClick={() => void share()}><Share2 size={17} aria-hidden="true"/> Compartir página</button>
