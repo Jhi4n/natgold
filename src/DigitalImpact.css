@@ -1,0 +1,42 @@
+.digital-impact { display: grid; gap: 14px; min-width: 0; }
+.digital-impact-card {
+  display: grid;
+  gap: 10px;
+  padding: clamp(15px, 2.5vw, 24px);
+  border: 1px solid var(--admin-line);
+  border-radius: 16px;
+  background: var(--admin-surface);
+}
+.digital-impact h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font: 700 18px / 1.3 system-ui, sans-serif;
+}
+.digital-impact p { margin: 0; color: var(--admin-muted); }
+.digital-impact form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.digital-impact label { display: grid; gap: 5px; flex: 1 1 130px; margin: 0; font-size: 14px; }
+.digital-impact input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: #141110;
+  color: #f8f0e7;
+  font: 400 16px / 1.3 system-ui, sans-serif;
+  color-scheme: dark;
+}
+.digital-impact .outline { width: auto; min-height: 44px; margin: 0; padding: 8px 12px; }
+.digital-impact-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 9px;
+  margin: 0;
+}
+.digital-impact-counts > div { padding: 10px; border: 1px solid var(--admin-line); border-radius: 9px; }
+.digital-impact dt { font-size: 13px; color: var(--admin-muted); }
+.digital-impact dd { margin: 4px 0 0; font-size: 22px; font-weight: 700; color: var(--admin-accent); }

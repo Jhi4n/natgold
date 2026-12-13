@@ -34,7 +34,7 @@ create table if not exists public.mvp_clients (
   id uuid primary key,
   name text check (char_length(name) between 1 and 120),
   phone text unique check (phone ~ '^\+?[0-9]{7,15}$' and phone = public.mvp_phone(phone)),
-  contact_opt_in boolean not null default false,
+  contact_opt_in boolean,
   acquisition_channel text not null default 'unknown'
     check (acquisition_channel in ('walk_in','web','google','whatsapp','instagram','referral','qr','other','unknown')),
   age integer check (age between 1 and 120),
@@ -44,6 +44,8 @@ create table if not exists public.mvp_clients (
   check (name is not null or phone is not null),
   check (not contact_opt_in or phone is not null)
 );
+
+alter table public.mvp_clients alter column contact_opt_in drop not null, alter column contact_opt_in drop default;
 
 create table if not exists public.mvp_services (
   id integer primary key,
@@ -136,7 +138,7 @@ begin
   perform public.require_mvp_staff();
   draft.name := nullif(btrim(p_name), '');
   draft.phone := public.mvp_phone(p_phone);
-  draft.contact_opt_in := coalesce(p_contact_opt_in, false);
+  draft.contact_opt_in := p_contact_opt_in;
   draft.acquisition_channel := coalesce(nullif(btrim(p_acquisition_channel), ''), 'unknown');
   draft.age := p_age;
   draft.interest := nullif(btrim(p_interest), '');
@@ -372,3 +374,96 @@ begin
       commission_percent = excluded.commission_percent returning b.*;
 end;
 $$;
+
+create or replace function public.get_mvp_dashboard(p_from date, p_to date)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  owner_access boolean := public.is_mvp_owner();
+  period_start timestamptz := p_from::timestamp at time zone 'America/Guayaquil';
+  period_end timestamptz := (p_to + 1)::timestamp at time zone 'America/Guayaquil';
+  result jsonb;
+begin
+  perform public.require_mvp_staff();
+  perform public.require_mvp_date_range(p_from, p_to);
+  if p_from is null or p_to is null then
+    raise exception 'Both dates are required' using errcode = '22023';
+  end if;
+
+  with sales as materialized (
+    select s.* from public.mvp_sales s
+    where s.voided_at is null and s.created_at >= period_start and s.created_at < period_end
+  ), client_activity as (
+    select c.client_id, exists (
+      select 1 from public.mvp_sales prior
+      where prior.client_id = c.client_id and prior.voided_at is null and prior.created_at < period_start
+    ) as returning
+    from (select distinct s.client_id from sales s where s.client_id is not null) c
+  ), by_day as (
+    select (s.created_at at time zone 'America/Guayaquil')::date as date,
+      sum(s.amount) as revenue, count(*) as services from sales s group by 1
+  ), by_service as (
+    select s.service_id, max(s.service_name) as name, count(*) as services, sum(s.amount) as revenue
+    from sales s group by s.service_id
+  ), by_barber as (
+    select s.barber_id, coalesce(max(b.name), max(s.barber_name)) as name, count(*) as services,
+      sum(s.amount) as revenue, case when owner_access then sum(s.commission_amount) end as commissions
+    from sales s left join public.mvp_barbers b on b.id = s.barber_id group by s.barber_id
+  ), by_channel as (
+    select s.channel, count(*) as services, sum(s.amount) as revenue from sales s group by s.channel
+  ), segments as (
+    select c.interest, c.contact_opt_in, case
+      when c.age is null then null when c.age < 18 then 'Menores de 18'
+      when c.age < 25 then '18–24' when c.age < 35 then '25–34'
+      when c.age < 45 then '35–44' when c.age < 55 then '45–54' else '55+'
+    end as age_group
+    from client_activity a join public.mvp_clients c on c.id = a.client_id
+    where owner_access
+  ), by_age as (
+    select s.age_group as name, count(*) as clients from segments s where s.age_group is not null group by 1
+  ), by_interest as (
+    select lower(s.interest) as name, count(*) as clients from segments s where s.interest is not null
+    group by 1 order by 2 desc, 1 limit 15
+  ), by_promotion as (
+    select s.promotion_title as name, count(*) as services from sales s
+    where owner_access and s.promotion_id is not null group by 1
+  )
+  select jsonb_build_object(
+    'revenue', coalesce(sum(s.amount), 0), 'services', count(*),
+    'new_clients', (select count(*) from client_activity c where not c.returning),
+    'returning_clients', (select count(*) from client_activity c where c.returning),
+    'average_ticket', coalesce(round(avg(s.amount), 2), 0),
+    'commissions', case when owner_access then coalesce(sum(s.commission_amount), 0) end,
+    'after_commission', case when owner_access then coalesce(sum(s.amount - s.commission_amount), 0) end,
+    'by_day', (select coalesce(jsonb_agg(d order by d.date), '[]') from by_day d),
+    'by_service', (select coalesce(jsonb_agg(v order by v.services desc, v.name, v.service_id), '[]') from by_service v),
+    'by_barber', (select coalesce(jsonb_agg(b order by b.revenue desc, b.name, b.barber_id), '[]') from by_barber b),
+    'by_channel', (select coalesce(jsonb_agg(c order by c.services desc, c.channel), '[]') from by_channel c),
+    'contactable_clients', case when owner_access then (select count(*) from segments s where s.contact_opt_in) end,
+    'by_age', (select coalesce(jsonb_agg(a order by a.name), '[]') from by_age a),
+    'by_interest', (select coalesce(jsonb_agg(i order by i.clients desc, i.name), '[]') from by_interest i),
+    'by_promotion', (select coalesce(jsonb_agg(p order by p.services desc, p.name), '[]') from by_promotion p)
+  ) into result from sales s;
+  return result;
+end;
+$$;
+
+revoke all on function
+  public.require_mvp_staff(), public.require_mvp_owner(), public.require_mvp_date_range(date,date),
+  public.mvp_sale_summary(public.mvp_sales,boolean)
+from public, anon, authenticated;
+
+revoke all on function
+  public.save_mvp_client(uuid,text,text,boolean,text,integer,text,timestamptz), public.search_mvp_clients(text,integer),
+  public.record_mvp_sale(uuid,integer,uuid,numeric,text,text,uuid,text,boolean), public.void_mvp_sale(uuid,text),
+  public.get_mvp_sales(date,date,uuid,uuid,boolean,integer,integer), public.get_mvp_client_history(uuid),
+  public.get_mvp_barbers(), public.save_mvp_barber(uuid,text,boolean,numeric), public.get_mvp_dashboard(date,date)
+from public, anon, authenticated;
+
+grant execute on function
+  public.save_mvp_client(uuid,text,text,boolean,text,integer,text,timestamptz), public.search_mvp_clients(text,integer),
+  public.record_mvp_sale(uuid,integer,uuid,numeric,text,text,uuid,text,boolean), public.void_mvp_sale(uuid,text),
+  public.get_mvp_sales(date,date,uuid,uuid,boolean,integer,integer), public.get_mvp_client_history(uuid),
+  public.get_mvp_barbers(), public.save_mvp_barber(uuid,text,boolean,numeric), public.get_mvp_dashboard(date,date)
+to authenticated;
+
+commit;

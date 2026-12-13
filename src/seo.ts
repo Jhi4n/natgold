@@ -116,7 +116,8 @@ export function applyRouteMeta(pathname: string, isPanel = false) {
 }
 
 export function renderSitemap(origin: string) {
-  const entries = publicPaths.map(path => `  <url><loc>${escapeMarkup(new URL(path, origin).href)}</loc></url>`);
+  const entries = publicPaths.filter(path => getRouteMeta(path).indexable)
+    .map(path => `  <url><loc>${escapeMarkup(new URL(path, origin).href)}</loc></url>`);
   return ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ...entries, '</urlset>', ''].join('\n');
 }

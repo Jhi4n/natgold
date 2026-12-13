@@ -40,7 +40,7 @@ export function ContactLinks({ includeReviews = false }: { includeReviews?: bool
     {whatsappUrl && <a href={whatsappUrl}><MessageCircle size={18} aria-hidden="true"/> WhatsApp</a>}
     {phoneUrl && <a href={phoneUrl}><Phone size={18} aria-hidden="true"/> {config.phone}</a>}
     {instagramUrl && <a href={instagramUrl}><Instagram size={18} aria-hidden="true"/> Instagram</a>}
-    {includeReviews && reviewUrl && <a href={reviewUrl}><Star size={18} aria-hidden="true"/> Dejar una reseña en Google</a>}
+    {includeReviews && reviewUrl && <a href={reviewUrl} data-digital-event="ignore"><Star size={18} aria-hidden="true"/> Dejar una reseña en Google</a>}
   </div>;
 }
 

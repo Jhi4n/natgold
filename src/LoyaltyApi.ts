@@ -1,6 +1,7 @@
 import { supabase } from './content';
+import { staticRoutes } from './routes';
 
-export const loyaltyPath = '/fidelidad';
+export const loyaltyPath = staticRoutes.loyalty;
 export const mirrorQrPath = `${loyaltyPath}?origen=qr-espejo`;
 
 export type LoyaltyProgram = { benefits: string | null; review_url: string | null };

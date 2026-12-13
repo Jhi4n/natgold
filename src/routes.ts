@@ -9,6 +9,7 @@ export const staticRoutes = {
   visit: '/visitanos',
   about: '/nosotros',
   contact: '/contacto',
+  loyalty: '/fidelidad',
 } as const;
 
 type StaticRouteKind = keyof typeof staticRoutes;
@@ -77,6 +78,10 @@ const routeCopy = {
     title: `Contacto en ${area} | ${brand}`,
     description: `Encuentra los canales de contacto de ${brand}, barbería en ${area}.`,
   },
+  loyalty: {
+    title: `Fidelidad | ${brand}`,
+    description: `Activa tu tarjeta de fidelidad y consulta tus visitas a ${brand}.`,
+  },
 } satisfies Record<StaticRouteKind, { title: string; description: string }>;
 
 export function getRouteMeta(pathname: string) {
@@ -99,5 +104,5 @@ export function getRouteMeta(pathname: string) {
     };
   }
 
-  return { path: route.path, ...routeCopy[route.kind], image: sculpture, indexable: true };
+  return { path: route.path, ...routeCopy[route.kind], image: sculpture, indexable: route.kind !== 'loyalty' };
 }

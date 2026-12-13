@@ -40,6 +40,10 @@ export type SalesSummary = {
   by_service: { service_id: number; name: string; services: number; revenue: number }[];
   by_barber: { barber_id: string; name: string; services: number; revenue: number; commissions: number | null }[];
   by_channel: { channel: Channel; services: number; revenue: number }[];
+  contactable_clients: number | null;
+  by_age: { name: string; clients: number }[];
+  by_interest: { name: string; clients: number }[];
+  by_promotion: { name: string; services: number }[];
 };
 
 const moneyFormat = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
@@ -119,13 +123,13 @@ export const getSales = (range: DateRange, barber: string, offset = 0) =>
 export const voidSale = (id: string, reason: string) =>
   writeRow<Sale>('void_mvp_sale', { p_id: id, p_reason: reason });
 
-export function operationError(error: unknown, fallback: string) {
+export function operationError(error: unknown, fallback: string, migration = 'mvp.sql') {
   if (error && typeof error === 'object' && 'code' in error) {
     if (error.code === '42501') return 'Tu cuenta carece del permiso para esta acción.';
     if (error.code === '40001') return 'El registro cambió. Consulta la versión más reciente antes de volver a guardar.';
     if (error.code === '23505') return 'Este celular ya pertenece a una ficha. Busca al cliente antes de continuar.';
     if (error.code === 'PGRST202' || error.code === 'PGRST205') {
-      return 'Falta aplicar la migración mvp.sql en Supabase.';
+      return `Falta aplicar la migración ${migration} en Supabase.`;
     }
   }
   return fallback;

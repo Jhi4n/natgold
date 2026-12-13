@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
-  ArrowRight, ArrowUpRight, ChartColumn, CircleAlert, ClipboardList, Eye, EyeOff, LayoutGrid,
-  LoaderCircle, LockKeyhole, LogOut, Megaphone, Scissors,
+  ArrowRight, ArrowUpRight, CircleAlert, ClipboardList, Ellipsis, Eye, EyeOff, History, LayoutGrid,
+  LoaderCircle, LockKeyhole, LogOut, Megaphone, Scissors, Settings, Users, Wallet,
 } from 'lucide-react';
 import { ContentEditor } from './ContentEditor';
+import { DigitalImpact } from './DigitalImpact';
+import { GoldCampaignPanel } from './GoldCampaign';
+import { LoyaltySettings } from './Loyalty';
+import { BarbersManagement, Commissions, SalesDashboard, SalesHistory } from './OperationsInsights';
 import { ReceptionPanel } from './ReceptionPanel';
+import { ClientsPage, ServiceDesk } from './ServiceDesk';
 import { VisitCampaignPanel } from './Visit';
 import { supabase } from './content';
 import { canAccessReception } from './reception';
@@ -16,31 +21,26 @@ import './admin.css';
 type Permission = 'allowed' | 'denied' | 'failed';
 type Access = {
   userId: string;
-  content: Permission;
-  campaignOwner: boolean;
+  owner: Permission;
   reception: Permission;
 };
 
 const panelPages = [
-  {
-    id: 'recepcion', label: 'Recepción', icon: ClipboardList,
-    description: 'Registra una visita y corrige las fichas recientes.',
-  },
-  {
-    id: 'metricas', label: 'Métricas', icon: ChartColumn,
-    description: 'Consulta visitas por fecha, canal, campaña y segmento.',
-  },
-  {
-    id: 'contenido', label: 'Contenido', icon: LayoutGrid,
-    description: 'Edita los videos, las promociones y los sorteos del sitio.',
-  },
-  {
-    id: 'campana', label: 'Campaña', icon: Megaphone, heading: 'Campaña Visítanos',
-    description: 'Gestiona la publicación y las asesorías realizadas en el local.',
-  },
+  { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: LayoutGrid, owner: false, description: 'Consulta las ventas y la actividad de la barbería.' },
+  { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: ClipboardList, owner: false, description: 'Registra un servicio realizado y su pago.' },
+  { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, owner: false, description: 'Encuentra fichas, consulta visitas y activa tarjetas de fidelidad.' },
+  { id: 'barberos', label: 'Barberos', short: null, icon: Scissors, owner: true, description: 'Gestiona el equipo y consulta su actividad.' },
+  { id: 'historial', label: 'Historial de ventas', short: 'Ventas', icon: History, owner: false, description: 'Consulta servicios cobrados y anulaciones.' },
+  { id: 'comisiones', label: 'Comisiones', short: null, icon: Wallet, owner: true, description: 'Consulta la comisión generada por cada barbero.' },
+  { id: 'promociones', label: 'Promociones', short: null, icon: Megaphone, owner: true, description: 'Gestiona las ofertas, los sorteos y las campañas del sitio.' },
+  { id: 'configuracion', label: 'Configuración', short: null, icon: Settings, owner: true, description: 'Administra la fidelización y los accesos del equipo.' },
 ] as const;
 
 type PanelPage = typeof panelPages[number]['id'];
+type Page = typeof panelPages[number];
+const legacyPages = new Map<string, PanelPage>([
+  ['recepcion', 'registrar'], ['metricas', 'inicio'], ['contenido', 'promociones'], ['campana', 'promociones'],
+]);
 
 function PanelBrand() {
   return <div className="admin-brand">
@@ -94,6 +94,25 @@ function SignIn({ onSubmit, busy, message }: {
   </>;
 }
 
+function PromotionsWorkspace({ revision, onChanged }: { revision: number; onChanged: () => void }) {
+  const tabs = [['ofertas', 'Publicaciones'], ['oro', 'Cliente de Oro'], ['visitanos', 'Asesoría Visítanos']] as const;
+  const [tab, setTab] = useState<typeof tabs[number][0]>(() => window.location.hash === '#campana' ? 'visitanos' : 'ofertas');
+  return <div className="ops ops-stack">
+    <div className="ops-actions" aria-label="Gestión de promociones">{tabs.map(([id, label]) =>
+      <button key={id} type="button" className="ops-button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</div>
+    <div hidden={tab !== 'ofertas'}><ContentEditor initialTab="offers" onPublished={onChanged}/></div>
+    {tab === 'oro' && <GoldCampaignPanel revision={revision} onChanged={onChanged}/>}
+    {tab === 'visitanos' && <VisitCampaignPanel/>}
+  </div>;
+}
+
+function PageLink({ page, active, mobile = false, onSelect }: { page: Page; active?: PanelPage; mobile?: boolean; onSelect?: () => void }) {
+  const Icon = page.icon;
+  return <a href={`#${page.id}`} aria-current={page.id === active ? 'page' : undefined} onClick={onSelect}>
+    <Icon size={20} aria-hidden="true"/><span>{mobile ? page.short : page.label}</span>
+  </a>;
+}
+
 function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   session: Session;
   access: Access | null;
@@ -103,25 +122,41 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
 }) {
   const [requestedPage, setRequestedPage] = useState(() => window.location.hash.slice(1));
   const [opened, setOpened] = useState<PanelPage[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [more, setMore] = useState(false);
+  const [archive, setArchive] = useState(false);
+  const owner = access?.owner === 'allowed';
   const receptionAllowed = access?.reception === 'allowed';
-  const pages = panelPages.filter(page => {
-    switch (page.id) {
-      case 'recepcion':
-      case 'metricas': return receptionAllowed;
-      case 'contenido': return access?.content === 'allowed';
-      case 'campana': return access?.campaignOwner;
-    }
-  });
-  const current = pages.find(page => page.id === requestedPage) ?? pages[0];
+  const pages = panelPages.filter(page => owner || (receptionAllowed && !page.owner));
+  const current = pages.find(page => page.id === (legacyPages.get(requestedPage) ?? requestedPage)) ?? pages[0];
   const active = current?.id;
-  const receptionOpen = active === 'recepcion' || active === 'metricas';
-  const showReception = receptionAllowed && (receptionOpen || opened.includes('recepcion') || opened.includes('metricas'));
-  const showContent = access?.content === 'allowed' && (active === 'contenido' || opened.includes('contenido'));
-  const showCampaign = access?.campaignOwner && (active === 'campana' || opened.includes('campana'));
+  const onChanged = () => setRevision(previous => previous + 1);
+  const views = {
+    inicio: <div className="ops-stack"><SalesDashboard owner={owner} revision={revision}/>
+      {owner && <section className="ops-stack" aria-labelledby="ops-impact-heading"><h2 className="ops-section-heading" id="ops-impact-heading">Impacto digital</h2>
+        <DigitalImpact revision={revision}/></section>}</div>,
+    registrar: <ServiceDesk revision={revision} onChanged={onChanged}/>,
+    clientes: <ClientsPage revision={revision} onChanged={onChanged}/>,
+    barberos: <BarbersManagement revision={revision} onChanged={onChanged}/>,
+    historial: <SalesHistory owner={owner} revision={revision} onChanged={onChanged}/>,
+    comisiones: <Commissions revision={revision}/>,
+    promociones: <PromotionsWorkspace revision={revision} onChanged={onChanged}/>,
+    configuracion: <div className="ops ops-stack"><LoyaltySettings/>
+      <section className="ops-card ops-stack"><h2>Accesos del equipo</h2>
+        <p>Propietario · Administra ventas, publicaciones, equipo, comisiones y configuración.</p>
+        <p>Recepción · Registra servicios y pagos, administra fichas y consulta ventas.</p>
+        <p>Asigna los roles desde las tablas de permisos del proyecto en Supabase.</p>
+      </section>
+      {receptionAllowed && <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Fichas de recepción anteriores</h2>
+        <button type="button" className="ops-button" aria-expanded={archive} onClick={() => setArchive(value => !value)}>{archive ? 'Ocultar' : 'Abrir archivo'}</button>
+      </div>{archive && <ReceptionPanel view="metrics"/>}</section>}
+    </div>,
+  };
 
   useEffect(() => {
     function handleHashChange() {
       setRequestedPage(window.location.hash.slice(1));
+      setMore(false);
       window.scrollTo(0, 0);
     }
     window.addEventListener('hashchange', handleHashChange);
@@ -137,6 +172,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
       <PanelBrand/>
       <div className="admin-topbar-actions">
         <SiteLink newTab/>
+        {access && pages.length > 0 && <span className="admin-role">{owner ? 'Propietario' : 'Recepción'}</span>}
         {session.user.email && <span className="admin-account" title={session.user.email}>{session.user.email}</span>}
         <button className="admin-sign-out" type="button" onClick={logout} disabled={logoutBusy} aria-label="Cerrar sesión">
           <LogOut size={18} aria-hidden="true"/><span>{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</span>
@@ -145,13 +181,19 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     </header>
     <div className={pages.length ? 'admin-layout' : 'admin-layout admin-layout-empty'}>
       {pages.length > 0 && <aside className="admin-sidebar">
-        <nav className={`admin-nav${pages.length === 1 ? ' admin-nav-single' : ''}`} aria-label="Secciones del panel">
-          {pages.map(page => {
-            const Icon = page.icon;
-            return <a key={page.id} href={`#${page.id}`} aria-current={page.id === active ? 'page' : undefined}>
-              <Icon size={20} aria-hidden="true"/><span>{page.label}</span>
-            </a>;
-          })}
+        <nav className="admin-nav admin-nav-desktop" aria-label="Secciones del panel">
+          {pages.map(page => <PageLink page={page} active={active} key={page.id}/>)}
+        </nav>
+        <nav className="admin-nav admin-nav-mobile" aria-label="Secciones del panel móvil"
+          onKeyDown={event => { if (event.key === 'Escape' && more) { setMore(false); document.getElementById('admin-more')?.focus(); } }}>
+          {pages.filter(page => page.short).map(page => <PageLink page={page} active={active} key={page.id} mobile onSelect={() => setMore(false)}/>)}
+          {owner && <>
+            <button type="button" id="admin-more" className="admin-more-button" aria-expanded={more} aria-controls="admin-secondary"
+              data-active={current?.short === null ? '' : undefined} onClick={() => setMore(open => !open)}><Ellipsis size={21} aria-hidden="true"/> Más</button>
+            <div id="admin-secondary" className="admin-more-menu" hidden={!more}>
+              {pages.filter(page => !page.short).map(page => <PageLink page={page} active={active} key={page.id} onSelect={() => setMore(false)}/>)}
+            </div>
+          </>}
         </nav>
       </aside>}
       <main className="admin-main">
@@ -160,17 +202,14 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
           <div className="admin-page-title" key={active}>
             <span className="admin-page-icon"><current.icon size={24} aria-hidden="true"/></span>
             <div>
-              <h1>{'heading' in current ? current.heading : current.label}</h1>
+              <h1>{current.label}</h1>
               <p>{current.description}</p>
             </div>
           </div>
-          {showReception && <div className="admin-view" hidden={!receptionOpen}>
-            <ReceptionPanel view={active === 'metricas' ? 'metrics' : 'visits'}/>
-          </div>}
-          {showContent && <div className="admin-view" hidden={active !== 'contenido'}><ContentEditor/></div>}
-          {showCampaign && <div className="admin-view" hidden={active !== 'campana'}><VisitCampaignPanel/></div>}
+          {pages.filter(page => active === page.id || opened.includes(page.id)).map(page =>
+            <div key={page.id} className="admin-view" hidden={active !== page.id}>{views[page.id]}</div>)}
         </> : access === null ? <PanelNotice title="Comprobando permisos…" loading/>
-          : access.content === 'failed' || access.reception === 'failed'
+          : access.owner === 'failed' || access.reception === 'failed'
             ? <PanelNotice title="No se pudo comprobar el acceso" description="Recarga el panel para volver a consultar tus permisos."/>
             : <PanelNotice title="Acceso pendiente" description="Pide al administrador que habilite las secciones que necesitas."/>}
       </main>
@@ -198,15 +237,12 @@ export function ContentPanel() {
     if (!supabase || !userId) return;
     let active = true;
     Promise.allSettled([
-      supabase.from('content_editors').select('user_id').eq('user_id', userId).maybeSingle(),
       canManageVisitCampaign(userId),
       canAccessReception(userId),
-    ]).then(([editor, owner, staff]) => {
+    ]).then(([owner, staff]) => {
       if (!active) return;
-      const content = editor.status === 'rejected' || editor.value.error ? 'failed'
-        : editor.value.data ? 'allowed' : 'denied';
       const reception = staff.status === 'rejected' ? 'failed' : staff.value ? 'allowed' : 'denied';
-      setAccess({ userId, content, reception, campaignOwner: owner.status === 'fulfilled' && owner.value });
+      setAccess({ userId, reception, owner: owner.status === 'rejected' ? 'failed' : owner.value ? 'allowed' : 'denied' });
     });
     return () => { active = false; };
   }, [userId]);

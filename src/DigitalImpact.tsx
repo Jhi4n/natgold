@@ -67,7 +67,7 @@ const outcomes = [
   ['web_visits', 'Visitas de clientes captados por la web'], ['web_revenue', 'Ingresos de clientes captados por la web'],
 ] as const;
 
-export function DigitalImpact() {
+export function DigitalImpact({ revision = 0 }: { revision?: number }) {
   const [period, setPeriod] = useState(initialRange);
   const [report, setReport] = useState<DigitalImpactReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,13 +76,15 @@ export function DigitalImpact() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadError(false);
     readDigitalImpact(period.from, period.to).then(value => {
       if (active) { setReport(value); setLoading(false); }
     }).catch(() => {
       if (active) { setLoadError(true); setLoading(false); }
     });
     return () => { active = false; };
-  }, [period]);
+  }, [period, revision]);
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

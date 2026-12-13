@@ -4,7 +4,7 @@ import { CheckCircle2, Plus, Search, UserRound } from 'lucide-react';
 import { readContent, offerTime } from './content';
 import type { Offer } from './content';
 import { LoyaltyActivation } from './Loyalty';
-import { readPublicGoldCampaign } from './goldCampaign';
+import { readPublicGoldCampaign } from './GoldCampaignApi';
 import {
   channels, formatCount, formatMoney, formatSaleDate, getBarbers, getClientHistory, getServices,
   operationError, payments, recordSale, saveClient, searchClients,
@@ -70,6 +70,10 @@ function ClientEditor({ client, channel, onSaved, onCancel }: {
       setError('Ingresa el nombre o el celular para crear la ficha.');
       return;
     }
+    if (consent === 'yes' && !phone) {
+      setError('Ingresa el celular para guardar el permiso de contacto.');
+      return;
+    }
     saving.current = true;
     setBusy(true);
     setError('');
@@ -101,8 +105,8 @@ function ClientEditor({ client, channel, onSaved, onCancel }: {
     <details open={client?.age != null || !!client?.interest ? true : undefined}>
       <summary>Edad e intereses (opcional)</summary>
       <fieldset className="ops-grid" disabled={busy}>
-        <label>Edad<input name="age" type="number" min="0" max="120" defaultValue={client?.age ?? ''}/></label>
-        <label>Intereses<input name="interest" maxLength={160} defaultValue={client?.interest ?? ''} placeholder="Ej. asesoría de estilo"/></label>
+        <label>Edad<input name="age" type="number" min="1" max="120" defaultValue={client?.age ?? ''}/></label>
+        <label>Intereses<input name="interest" maxLength={120} defaultValue={client?.interest ?? ''} placeholder="Ej. asesoría de estilo"/></label>
       </fieldset>
     </details>
     {error && <p className="ops-error" role="alert">{error}</p>}
@@ -152,7 +156,7 @@ export function ServiceDesk({ revision, onChanged }: { revision: number; onChang
   }, [revision]);
 
   const now = Date.now();
-  const validOffers = offers.filter(offer => (!offer.kind || offer.kind === 'promotion') && offer.service === Number(service)
+  const validOffers = offers.filter(offer => service && (!offer.kind || offer.kind === 'promotion') && offer.service === Number(service)
     && offer.price != null && offerTime(offer.starts) <= now && now < offerTime(offer.ends));
   const activePromotion = validOffers.find(offer => offer.id === promotion);
   const canMarkGold = !!client && channel === 'web' && goldActive;
@@ -165,7 +169,10 @@ export function ServiceDesk({ revision, onChanged }: { revision: number; onChang
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving.current || loading || catalogError) return;
-    if (promotion && !activePromotion) { setError('La promoción venció. Selecciona otra o continúa sin promoción.'); return; }
+    if (promotion && (!activePromotion || offerTime(activePromotion.ends) <= Date.now())) {
+      setError('La promoción venció. Selecciona otra o continúa sin promoción.');
+      return;
+    }
     const form = event.currentTarget;
     const fields = new FormData(form);
     saving.current = true;
@@ -228,11 +235,11 @@ export function ServiceDesk({ revision, onChanged }: { revision: number; onChang
         <label>Barbero<select name="barber" required defaultValue=""><option value="">Seleccionar barbero</option>
           {barbers.map(barber => <option value={barber.id} key={barber.id}>{barber.name}</option>)}
         </select></label>
-        <label>Promoción<select value={promotion} onChange={event => setPromotion(event.target.value)}>
+        {(!!validOffers.length || promotion) && <label>Promoción<select value={promotion} onChange={event => setPromotion(event.target.value)}>
           <option value="">Sin promoción</option>
           {promotion && !activePromotion && <option value={promotion}>Promoción vencida</option>}
           {validOffers.map(offer => <option value={offer.id} key={offer.id}>{offer.title}</option>)}
-        </select>{offerError && <small>Las promociones no están disponibles en este momento.</small>}</label>
+        </select></label>}
         <label>Importe cobrado (USD)<input name="amount" type="number" inputMode="decimal" min="0" max="999999.99" step="0.01"
           required readOnly={!!activePromotion} value={activePromotion?.price ?? amount} onChange={event => setAmount(event.target.value)}/></label>
         <label>Método de pago<select name="payment" defaultValue="cash">
@@ -244,6 +251,7 @@ export function ServiceDesk({ revision, onChanged }: { revision: number; onChang
         {canMarkGold && <label className="ops-check"><input type="checkbox" checked={gold} onChange={event => setGold(event.target.checked)}/>
           Validar esta visita para Cliente de Oro</label>}
       </fieldset>
+      {offerError && <p className="ops-muted">Las promociones no están disponibles en este momento.</p>}
       {error && <p className="ops-error" role="alert">{error}</p>}
       <div className="ops-actions"><button type="submit" className="admin-primary"
         disabled={busy || loading || !!catalogError || !barbers.length || clientMode === 'create'}>{busy ? 'Guardando…' : 'Registrar servicio'}</button></div>
@@ -297,7 +305,7 @@ export function ClientsPage({ revision, onChanged }: { revision: number; onChang
             <div><dt>Barbero habitual</dt><dd>{history.usual_barber ?? 'Sin datos'}</dd></div>
           </dl>
           {history.services.length ? <ul className="ops-recent">{history.services.map(sale => <li key={sale.id}>
-            <div><strong>{sale.service_name}</strong><small>{formatSaleDate(sale.created_at)} · {sale.barber_name}</small></div><span>{formatMoney(sale.amount)}</span>
+            <div><strong>{sale.service_name}</strong><small>{formatSaleDate(sale.created_at)} · {sale.barber_name}{sale.voided_at ? ' · Anulada' : ''}</small></div><span>{formatMoney(sale.amount)}</span>
           </li>)}</ul> : <p className="ops-muted">Todavía no hay servicios válidos para este cliente.</p>}
         </>}
       </section>

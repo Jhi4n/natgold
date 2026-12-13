@@ -27,6 +27,7 @@ En **Settings → Environment Variables**, carga `VITE_SUPABASE_URL` y `VITE_SUP
 | `/visitanos` | Información para llegar y campaña de captación presencial. |
 | `/nosotros` | Identidad y cultura de NATGOLD BARBERSHOP. |
 | `/contacto` | Canales de contacto de la barbería. |
+| `/fidelidad` | Activación de la tarjeta y consulta privada desde el QR de los espejos. |
 
 La portada admite enlaces por sección, como `/#inicio`, `/#servicios` y `/#reserva`. Este último lleva a Visítanos. El botón **Asesoramiento previo** abre el asesor de estilos en `/#asesor`. Para solicitar una cita o consultar un servicio se usa el WhatsApp de la barbería cuando está configurado. Visítanos y Contacto ofrecen los datos disponibles. El panel interno se abre con `/?panel=1` y usa Supabase Auth.
 
@@ -40,12 +41,62 @@ Después del despliegue, comprueba las URLs directas, los metadatos, el sitemap,
 
 Valida los datos estructurados y envía el sitemap en Search Console tras publicar. [Datos de empresa en Google](https://developers.google.com/search/docs/appearance/establish-business-details) · [Guía de sitemaps](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)
 
+## Panel administrativo MVP
+
+### Instalación y acceso
+
+1. En Supabase, abre **SQL Editor**. Para un proyecto nuevo, ejecuta `content.sql`, `visit.sql` y `reception.sql` en ese orden. Si NATGOLD ya usa esas migraciones, continúa con el siguiente paso.
+2. Ejecuta [mvp.sql](mvp.sql), [fidelidad.sql](fidelidad.sql) y [cliente-oro.sql](cliente-oro.sql), en ese orden. Cada archivo instala una parte del panel en el mismo proyecto Supabase. Las fichas anteriores de recepción siguen en `reception_visits`. Las ventas y visitas validadas del MVP empiezan con los servicios que el equipo registre en el nuevo flujo.
+3. En **Authentication → Users**, toma el UID de cada cuenta. Agrega el del propietario a `public.campaign_owners` y el de cada recepcionista a `public.reception_staff`. Si antes usabas `content_editors` para acceder, asigna el rol correspondiente. El rol del propietario habilita las publicaciones.
+4. Mantén `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en local y en Vercel. Usa la clave pública de Supabase en esas variables. Despliega el código e inicia sesión en `/?panel=1`.
+5. En **Barberos**, crea los perfiles reales y asigna sus porcentajes. En **Configuración**, revisa la dirección del QR y añade los beneficios y el enlace de reseñas oficial cuando estén confirmados.
+
+Para asignar los permisos en **SQL Editor**, ejecuta la sentencia que corresponde a cada cuenta con su UID real.
+
+```sql
+insert into public.campaign_owners (user_id)
+values ('UID_DEL_PROPIETARIO') on conflict do nothing;
+
+insert into public.reception_staff (user_id)
+values ('UID_DE_RECEPCION') on conflict do nothing;
+```
+
+### Operación diaria
+
+- **Registrar servicio** guarda servicio, barbero, importe, pago, canal y hora del servidor. Puedes registrar una venta anónima, buscar un cliente o crear su ficha. La edad y los intereses son opcionales. Una promoción vigente se puede aplicar a su servicio asociado por el importe publicado.
+- **Clientes** muestra el consentimiento de contacto, fecha de alta, canal de adquisición y los servicios registrados. Las visitas, el gasto y el barbero habitual se calculan con ventas válidas. La ficha requiere nombre o celular. Cada celular ecuatoriano se normaliza para reducir duplicados.
+- **Barberos, Historial de ventas y Comisiones** muestran actividad por período. La venta conserva el porcentaje y la comisión del momento del cobro. El propietario puede anular una venta con motivo. Las anulaciones se conservan en el historial y se descuentan de los indicadores.
+- **Inicio** permite consultar hoy, este mes, los últimos 30 días o un período personalizado en hora de Guayaquil. Los clientes nuevos completaron su primera venta válida en el período. Los recurrentes ya tenían una venta válida anterior. Cada cliente identificado se cuenta una vez por período. Los ingresos después de comisiones descuentan exclusivamente la comisión del barbero.
+- **Segmentos y promociones**, en Inicio, agrupa los clientes atendidos por edad e interés informado e indica cuántos dieron permiso de contacto. También muestra cuántas ventas aplicaron cada promoción.
+- **Promociones** reúne las publicaciones de videos, ofertas y sorteos, Cliente de Oro y Asesoría Visítanos. El propietario revisa y publica las campañas.
+
+### Fidelidad, QR e impacto digital
+
+- Vincula el QR de los espejos a `https://TU_DOMINIO/fidelidad?origen=qr-espejo`. La dirección lista para copiar se muestra en **Configuración**. Conserva el parámetro `origen` si el QR existente usa una redirección editable.
+- Para activar una tarjeta, abre **Clientes**, verifica la ficha y entrega a su titular el enlace o el código de un solo uso. Caduca en 15 minutos. La activación más reciente reemplaza el acceso previo. La tarjeta muestra servicios válidos vinculados a la ficha y conserva el acceso en el navegador que la activó.
+- En **Promociones → Cliente de Oro**, guarda la meta de visitas, el premio y las condiciones, y luego aprueba la publicación. Recepción selecciona **Sitio web**, identifica al cliente y marca la visita elegible al registrar el servicio. La visita válida que alcanza la meta determina al ganador. Si se anula una visita antes de la entrega, el conteo se recalcula. El propietario confirma la entrega y conserva el ganador registrado.
+- En **Inicio → Impacto digital**, compara durante 30 días las vistas y clics con los servicios válidos, los clientes cuyo canal de adquisición registrado fue la web y los ingresos de esas fichas. Las aperturas contabilizan el enlace etiquetado del QR. Estas interacciones son aproximadas y se miden por separado de los cobros. Registra la fecha de inicio del piloto y filtra ese período tras los primeros 30 días.
+
+### Datos y permisos
+
+| Migración | Datos y responsabilidades |
+| --- | --- |
+| `mvp.sql` | Clientes, catálogo operativo, barberos, ventas y comisiones históricas. RPC para registrar, anular y consultar datos. |
+| `fidelidad.sql` | Configuración pública, códigos caducables, tarjetas privadas e interacciones digitales agregadas por día. |
+| `cliente-oro.sql` | Aprobación, conteo de ventas elegibles, ganador y entrega del premio. |
+
+Supabase Auth identifica al usuario. Las funciones y políticas del servidor verifican el rol. Recepción administra clientes, registra servicios y pagos y consulta los datos operativos. El propietario también puede modificar comisiones, publicar, anular ventas y cambiar la configuración. Las tablas privadas carecen de acceso directo desde el navegador. La tarjeta devuelve únicamente la cantidad, la fecha y el nombre del servicio de sus visitas. Los códigos y tokens de tarjeta se almacenan como hashes. La clave de cada intento de venta permite reintentar el mismo envío sin crear otra fila.
+
+### Pruebas
+
+- Compilación TypeScript y Vite con las rutas públicas prerenderizadas, incluida `/fidelidad`.
+- Pruebas locales de PostgreSQL con las migraciones juntas. Se verificaron roles, promociones, celulares repetidos, reintentos de venta, comisiones históricas, anulaciones, activación de tarjeta, privacidad, Cliente de Oro e impacto digital.
+- Pruebas en Chrome con datos locales de prueba. Se verificaron las vistas de propietario y recepción, el menú móvil, una venta anónima, su anulación, la activación de fidelidad y el contador público.
+- Tras aplicar las migraciones a Supabase, verifica con cada cuenta del equipo. Comprueba también el QR impreso, el enlace oficial de reseñas y los importes de un día antes de empezar el piloto.
+
 ## Videos, ofertas y sorteos
 
-1. Ejecuta `content.sql` una vez en el editor SQL del proyecto Supabase.
-2. Crea la cuenta del barbero en Authentication y añade su UUID a `public.content_editors` con el ejemplo del archivo SQL.
-3. Configura `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` con la URL y la clave pública del proyecto en el entorno de compilación. Para desarrollo local puedes usar `.env.local`. Usa una clave pública y conserva la clave de servicio en Supabase.
-4. Abre `/?panel=1` e inicia sesión. Añade videos, ofertas o sorteos, pulsa **Destacar** en el video que debe aparecer primero y termina con **Publicar cambios**.
+Desde `/?panel=1`, el propietario abre **Promociones → Publicaciones**. Añade videos, ofertas o sorteos, pulsa **Destacar** en el video que debe aparecer primero y termina con **Publicar cambios**.
 
 Los enlaces de YouTube, incluidos Shorts, y los archivos HTTPS MP4 o WebM tienen reproducción dentro del sitio. Las publicaciones de Instagram se pueden abrir dentro del sitio si permiten inserciones. TikTok y otros enlaces abren la publicación original. La portada es opcional. Las fechas de las promociones se ingresan en hora de Ecuador continental. Para publicar un sorteo, indica las condiciones de participación y la vigencia. Puedes añadir un enlace HTTPS a las bases.
 
@@ -54,22 +105,14 @@ Los enlaces de YouTube, incluidos Shorts, y los archivos HTTPS MP4 o WebM tienen
 La campaña invita a quien llega por la web a pedir una asesoría en la barbería. El borrador que revisa el propietario usa «¿No sabes qué corte te queda mejor?» y «Menciona que vienes desde nuestra página web y recibe una asesoría personalizada de estilo gratuita.»
 
 1. Ejecuta `visit.sql` después de `content.sql`. Autoriza al propietario con su UUID de Supabase Authentication en `public.campaign_owners` usando el ejemplo del archivo SQL.
-2. En `/?panel=1`, abre **Campaña Visítanos** y revisa el texto y la vigencia en hora de Ecuador continental. Confirma que el equipo de la barbería pueda atender la asesoría ofrecida y reconocer la mención de la web. Pulsa **Guardar borrador** si haces cambios.
+2. En `/?panel=1`, abre **Promociones → Asesoría Visítanos** y revisa el texto y la vigencia en hora de Ecuador continental. Confirma que el equipo de la barbería pueda atender la asesoría ofrecida y reconocer la mención de la web. Pulsa **Guardar borrador** si haces cambios.
 3. El propietario pulsa **Aprobar y publicar campaña**. La oferta aparece en `/visitanos` y en el bloque de la portada durante la vigencia configurada. **Pausar campaña** retira la oferta. Guardar cambios abre una nueva medición y devuelve la campaña a borrador para una nueva aprobación.
 
 El panel muestra las vistas de la tarjeta, los clics en Cómo llegar y WhatsApp, y las asesorías realizadas en el local. Las vistas y los clics se cuentan una vez por sesión de navegador cuando el almacenamiento de sesión está disponible. El propietario pulsa **Registrar una asesoría presencial** cuando atiende a un visitante que menciona la web. Consulta **Medición de esta versión** y **Totales de todas las versiones** en el panel. Anota las cifras de la versión y su vigencia antes de editarla si quieres comparar campañas por separado. Para medir la captación general, revisa la visibilidad y las solicitudes de ruta en el Perfil de Empresa de Google, junto con visitas, repetición y reseñas de clientes.
 
-## Recepción privada
+## Fichas de recepción anteriores
 
-1. Ejecuta `reception.sql` en el editor SQL del proyecto Supabase. Puedes aplicar esta migración por separado.
-2. Crea o selecciona la cuenta del personal en Authentication. Agrega su UUID a `public.reception_staff` con el ejemplo de la migración. Este permiso habilita Recepción de forma independiente a los permisos de contenido y campañas.
-3. Con `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` configuradas, inicia sesión en `/?panel=1` y abre **Recepción**. Desde allí el personal autorizado registra visitas, edita las fichas de la lista de las 20 visitas más recientes y consulta las métricas.
-
-La ficha toma la fecha de Guayaquil. El nombre, celular, edad, servicio, interés principal, tipo de visita, canal de llegada y campaña son opcionales. Puedes registrar la visita con los campos en blanco. Marca **Sí autorizó** solo cuando la persona conceda el permiso de contacto expresamente y haya compartido su celular. Si lo rechaza, marca **No autorizó**. Puedes dejar el permiso **Sin registrar**.
-
-El canal se anota según lo que cuente la persona. Elige Instagram, TikTok, Google / Maps, WhatsApp, Recomendación, Pasó por el local, Sitio web u Otro. El tipo puede ser **Primera visita** o **Visita recurrente**. Si menciona una campaña, escribe su nombre. Usa el mismo nombre en todas las fichas de esa campaña para agruparlas.
-
-El informe abre con los últimos 30 días. El rango incluye las fechas de inicio y fin en hora de Guayaquil. Sus totales cuentan fichas de visita, fichas con celular y fichas con permiso de contacto. Los desgloses por rango de edad, servicio, interés, canal, campaña y tipo de visita usan los campos informados. Las vistas y clics de la campaña en la web se consultan en **Campaña Visítanos**.
+Las métricas del registro anterior se consultan desde **Configuración → Fichas de recepción anteriores** con una cuenta habilitada como propietario y recepción. El nuevo registro operativo se realiza en **Registrar servicio**.
 
 ## Roadmap interno
 

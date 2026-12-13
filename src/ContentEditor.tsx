@@ -48,9 +48,9 @@ function offerSchedule(offer: Offer, now: number) {
   return { status: 'Finalizada', tone: 'muted', range };
 }
 
-export function ContentEditor() {
+export function ContentEditor({ initialTab = 'videos', onPublished }: { initialTab?: Tab; onPublished?: () => void }) {
   const id = useId();
-  const [tab, setTab] = useState<Tab>('videos');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [published, setPublished] = useState<Published | null>(null);
   const [content, setContent] = useState(emptyContent);
   const [loadError, setLoadError] = useState(false);
@@ -192,6 +192,7 @@ export function ContentEditor() {
       }
       setPublished({ data: content, revision: data.revision });
       setMessage({ text: 'Cambios publicados.' });
+      onPublished?.();
     } catch {
       setMessage({ text: 'No se pudieron publicar los cambios. Inténtalo de nuevo.', error: true });
     } finally {

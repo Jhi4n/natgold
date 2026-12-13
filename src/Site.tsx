@@ -7,6 +7,9 @@ import {
   PageIntro, ServiceCards, ServicePage, ServicesPage, whatsappUrl,
 } from './BusinessPages';
 import { FromTheChair, Offers, useHighlights } from './Highlights';
+import { useDigitalTracking } from './DigitalImpact';
+import { GoldCampaignPublic } from './GoldCampaign';
+import { LoyaltyPage } from './Loyalty';
 import { Ritual } from './Ritual';
 import { StyleFinder } from './StyleFinder';
 import { Visit } from './Visit';
@@ -77,11 +80,13 @@ function Promotions() {
       <p>Consulta las promociones vigentes y las condiciones de participación en los sorteos de NATGOLD BARBERSHOP.</p>
     </PageIntro>
     <Offers offers={offers}/>
+    <GoldCampaignPublic/>
   </>;
 }
 
 export function Site({ path }: { path: string }) {
   const route = resolveRoute(path);
+  useDigitalTracking(route.path);
   if (route.kind === 'home') return <Home/>;
 
   const page = (() => {
@@ -97,6 +102,7 @@ export function Site({ path }: { path: string }) {
       </>;
       case 'about': return <AboutPage/>;
       case 'contact': return <ContactPage/>;
+      case 'loyalty': return <LoyaltyPage/>;
       case 'notFound': return <PageIntro title="Página no encontrada">
         <p>Explora los servicios y la información de NATGOLD BARBERSHOP.</p>
         <ActionLink href={staticRoutes.home}>Volver al inicio</ActionLink>
@@ -211,6 +217,7 @@ function Home() {
       </section>
       <Ritual visitHref={staticRoutes.visit}/>
       <Offers offers={highlights.offers} linkToPage/>
+      <GoldCampaignPublic/>
     </main>
     <SiteFooter path={staticRoutes.home}/>
     <a hidden={!pastHero} className="floating" href={staticRoutes.visit}>
