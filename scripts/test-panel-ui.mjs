@@ -28,7 +28,7 @@ function session(role) {
   return { access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.test-signature`, refresh_token: 'test-refresh', token_type: 'bearer', expires_in: 3600,
     expires_at: Math.floor(Date.now()/1000)+3600, user: { id, email: `${role}@test.invalid`, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } };
 }
-async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false } = {}) {
+async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false, historyVisit = visit, confirmationFailure = null } = {}) {
   const context = await browser.newContext({ viewport });
   if (signedIn) await context.addInitScript(value => localStorage.setItem('sb-natgold-test-auth-token', JSON.stringify(value)), session(role));
   const page = await context.newPage();
@@ -52,7 +52,12 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
         case 'record_basic_visit':
           if (lose) { lose = false; await route.abort('failed'); return; }
           data = { ...visit, id: body.p_id, amount: body.p_amount }; break;
-        case 'get_basic_visits': data = { total: 1, entries: [visit] }; break;
+        case 'get_basic_visits': data = { total: 1, entries: [historyVisit] }; break;
+        case 'confirm_basic_gold_visit':
+          if (confirmationFailure) {
+            await route.fulfill({ status: 400, json: { code: '22023', message: 'Campaign validation failed', details: confirmationFailure } }); return;
+          }
+          data = null; break;
         case 'search_basic_clients': data = [{ id: 'client-1', name: 'Cliente Existente', phone: '+593999999999' }]; break;
         case 'get_basic_impact': data = { visits: 4, revenue: 50, new_clients: 2, returning_visits: 1, unknown_type: 0,
           web_visits: 3, web_revenue: 45, web_percentage: 75, by_day: [{ day: '2026-12-13', revenue: 50, web_visits: 3 }],
@@ -125,7 +130,7 @@ try {
     await page.getByLabel('Servicio realizado').selectOption('0');
     await page.getByLabel('Valor efectivamente pagado ($)').fill('12');
     await page.getByLabel('Método de pago').selectOption('cash');
-    await page.getByLabel('Canal de llegada').selectOption('web');
+    await page.getByLabel('Canal de llegada').selectOption('instagram');
     await page.getByRole('checkbox', { name: 'Confirmo que cumple las condiciones de Cliente de Oro' }).check();
     await page.getByLabel('Nombre (opcional)', { exact: true }).fill('Participante de prueba');
     await page.getByRole('button', { name: 'Guardar visita y pago' }).click();
@@ -135,6 +140,30 @@ try {
     const records = calls.filter(call => call.name === 'record_basic_visit');
     check(records.length,2); check(records[0].body,records[1].body,'Campaign retries preserve identity when fields are disabled');
     check(records[0].body.p_gold,true); check(records[0].body.p_name,'Participante de prueba');
+    check(records[0].body.p_channel,'instagram','Campaign registration retains a non-web arrival channel');
+    check(errors,[]); await context.close();
+  }
+  for (const channel of ['instagram','unknown']) {
+    const { page, context, calls, errors } = await prepare('reception', mobile, {
+      historyVisit: { ...visit, client_id: 'client-1', client_name: 'Giancarlo', channel },
+    });
+    await page.goto('http://127.0.0.1:4179/?panel=1#clientes');
+    await page.getByRole('button', { name: 'Validar Cliente de Oro', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar participación', exact: true }).click();
+    await page.getByRole('heading', { name: 'Confirmar participación válida' }).waitFor({ state: 'detached' });
+    check(calls.filter(call => call.name==='confirm_basic_gold_visit').length,1,`${channel} can be confirmed from history`);
+    check(errors,[]); await context.close();
+  }
+  {
+    const { page, context, errors } = await prepare('owner', desktop, {
+      historyVisit: { ...visit, client_id: 'client-1', client_name: 'Giancarlo', channel: 'instagram' },
+      confirmationFailure: 'GOLD_CAMPAIGN_NOT_PUBLISHED',
+    });
+    await page.goto('http://127.0.0.1:4179/?panel=1#clientes');
+    await page.getByRole('button', { name: 'Validar Cliente de Oro', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar participación', exact: true }).click();
+    await page.getByText('La campaña todavía no está publicada. El desarrollador debe activarla desde Cliente de Oro.', { exact: false }).waitFor();
+    check(await page.getByRole('alert').count(),1,'The actual campaign failure is explained');
     check(errors,[]); await context.close();
   }
   {

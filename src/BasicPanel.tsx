@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckCircle2, Globe, History, Trophy } from 'lucide-react';
 import {
-  basicChannels, confirmBasicGold, correctBasicVisit, readBasicCatalog, readBasicGold, readBasicImpact,
+  basicChannels, basicGoldError, confirmBasicGold, correctBasicVisit, readBasicCatalog, readBasicGold, readBasicImpact,
   readBasicVisits, recordBasicVisit, searchBasicClients,
 } from './basicPanelApi';
 import type { BasicCatalog, BasicChannel, BasicClient, BasicGold, BasicImpact, BasicVisit, VisitInput } from './basicPanelApi';
@@ -79,7 +79,7 @@ export function BasicVisitForm({ revision, onChanged, campaignAllowed }: { revis
       service_id: Number(data.get('service')), amount: Number(data.get('amount')), payment: String(data.get('payment')) as VisitInput['payment'],
       channel, type: String(data.get('type')) as VisitInput['type'], client_id: client?.id || null,
       name: client ? null : String(data.get('name') || '').trim() || null,
-      phone: client ? null : String(data.get('phone') || '').trim() || null, gold: gold && channel === 'web' && campaignAllowed,
+      phone: client ? null : String(data.get('phone') || '').trim() || null, gold: gold && campaignAllowed,
     };
     if (input.gold && !client && !input.name && !input.phone) { setError('Identifica al participante con nombre o celular para evitar duplicados.'); return; }
     if (input.gold && input.amount <= 0) { setError('La campaña requiere una visita pagada válida.'); return; }
@@ -110,7 +110,7 @@ export function BasicVisitForm({ revision, onChanged, campaignAllowed }: { revis
           <label>Valor efectivamente pagado ($)<input name="amount" type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01" required/></label>
           <label>Tipo de cliente<select name="type" key={client?.id || 'anonymous'} defaultValue={client ? 'returning' : 'new'}>
             <option value="new">Nuevo</option><option value="returning">Recurrente</option></select></label>
-          <label>Canal de llegada<select value={channel} onChange={event => { setChannel(event.target.value as BasicChannel); setGold(false); }}><ChannelOptions/></select></label>
+          <label>Canal de llegada<select value={channel} onChange={event => setChannel(event.target.value as BasicChannel)}><ChannelOptions/></select></label>
           <label>Método de pago<select name="payment" required defaultValue=""><option value="" disabled>Selecciona el pago</option>
             {catalog?.payment_methods.map(payment => <option key={payment} value={payment}>{payments[payment]}</option>)}</select></label>
         </div>
@@ -122,7 +122,7 @@ export function BasicVisitForm({ revision, onChanged, campaignAllowed }: { revis
                 <label>Celular (opcional)<input name="phone" type="tel" autoComplete="off" maxLength={30}/></label></div>}
           </div>
         </details>
-        {campaignAllowed && campaignOpen && channel === 'web' && <div className="ops-stack">
+        {campaignAllowed && campaignOpen && <div className="ops-stack">
           <label className="ops-check"><input type="checkbox" checked={gold} onChange={event => {
             setGold(event.target.checked);
             if (event.target.checked && identityDetails.current) identityDetails.current.open = true;
@@ -193,7 +193,7 @@ export function BasicHistory({ revision, onChanged, canCorrect, campaignAllowed,
   async function participate() {
     if (!confirm || busy) return; setBusy(true); setError('');
     try { await confirmBasicGold(confirm.id); setConfirm(null); onChanged(); }
-    catch (error) { setError(reportError(error, 'No se pudo confirmar. Verifica la vigencia, las condiciones y si el cliente ya participa.')); }
+    catch (error) { setError(basicGoldError(error)); }
     finally { setBusy(false); }
   }
   return <div className="ops ops-stack basic-panel">
@@ -214,7 +214,7 @@ export function BasicHistory({ revision, onChanged, canCorrect, campaignAllowed,
           <td>{visit.client_id ? <button className="ops-button" type="button" onClick={() => { setFilters({ client: visit.client_id! }); setOffset(0); }}>{visit.client_name || visit.phone || 'Cliente identificado'}</button> : 'Sin identificar'}</td>
           <td>{formatSaleDate(visit.created_at)}</td><td>{visit.service_name}</td><td>{formatMoney(visit.amount)}</td><td>{channels[visit.channel]}</td><td>{typeLabel[visit.visit_type]}</td>
           <td><div className="ops-actions">{canCorrect && visit.editable && <button className="ops-button" type="button" onClick={() => setEditing(visit)}>Corregir</button>}
-            {campaignAllowed && canRegister && !visit.gold_eligible && visit.channel === 'web' && visit.client_id && visit.amount > 0 && <button className="ops-button" type="button" onClick={() => setConfirm(visit)}>Validar Cliente de Oro</button>}
+            {campaignAllowed && canRegister && !visit.gold_eligible && visit.client_id && visit.amount > 0 && <button className="ops-button" type="button" onClick={() => setConfirm(visit)}>Validar Cliente de Oro</button>}
           </div></td>
         </tr>)}</tbody></table></div>
         <div className="ops-actions"><button type="button" className="ops-button" disabled={!offset} onClick={() => setOffset(value => value - 30)}>Anterior</button>

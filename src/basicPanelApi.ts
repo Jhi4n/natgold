@@ -1,4 +1,5 @@
 import { panelRpc } from './panelAccess';
+import { operationError } from './operations';
 import type { Channel, DateRange, Payment } from './operations';
 
 export const basicChannels = {
@@ -34,6 +35,21 @@ export const readBasicCatalog = () => panelRpc<BasicCatalog>('get_basic_catalog'
 export const searchBasicClients = (query: string) => panelRpc<BasicClient[]>('search_basic_clients', { p_query: query });
 export const readBasicGold = () => panelRpc<BasicGold>('get_basic_gold_campaign');
 export const confirmBasicGold = (id: string) => panelRpc<void>('confirm_basic_gold_visit', { p_id: id });
+const goldMessages: Record<string, string> = {
+  GOLD_VISIT_NOT_ELIGIBLE: 'La participación requiere una visita pagada, identificada y sin anular.',
+  GOLD_VISIT_PREVIOUS_CAMPAIGN: 'Esta visita ya pertenece a una campaña anterior.',
+  GOLD_CAMPAIGN_NOT_PUBLISHED: 'La campaña todavía no está publicada. El desarrollador debe activarla desde Cliente de Oro.',
+  GOLD_CAMPAIGN_CLOSED: 'La campaña está finalizada y ya no admite participaciones.',
+  GOLD_VISIT_BEFORE_CAMPAIGN: 'Esta visita se registró antes de publicar la campaña y queda fuera de su vigencia.',
+  GOLD_CUSTOMER_ALREADY_PARTICIPATING: 'Este cliente ya tiene una participación válida en la campaña.',
+  GOLD_CAMPAIGN_GOAL_REACHED: 'La campaña ya alcanzó su meta y no admite más participaciones.',
+};
+export function basicGoldError(error: unknown) {
+  if (error && typeof error === 'object' && 'details' in error && typeof error.details === 'string' && goldMessages[error.details]) {
+    return goldMessages[error.details];
+  }
+  return operationError(error, 'No se pudo confirmar la participación. Vuelve a intentarlo.', 'panel-oro-canales.sql');
+}
 export const readBasicImpact = (range: DateRange) => panelRpc<BasicImpact>('get_basic_impact', { p_from: range.from, p_to: range.to });
 export const readBasicVisits = (filters: { from?: string; to?: string; query?: string; channel?: string; client?: string; offset?: number }) =>
   panelRpc<{ total: number; entries: BasicVisit[] }>('get_basic_visits', {

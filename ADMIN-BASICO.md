@@ -1,10 +1,10 @@
 # Panel básico NATGOLD
 
-Esta etapa usa el mismo proyecto React, Supabase Auth y las tablas comerciales del panel avanzado. No requiere otra base de datos. La migración nueva es [panel-basico.sql](panel-basico.sql) y se ejecuta **después de `panel-reportes.sql`**.
+Esta etapa usa el mismo proyecto React, Supabase Auth y las tablas comerciales del panel avanzado. No requiere otra base de datos. Aplica [panel-basico.sql](panel-basico.sql) **después de `panel-reportes.sql`** y luego [panel-oro-canales.sql](panel-oro-canales.sql), que habilita participaciones desde cualquier canal en el panel básico.
 
 ## Instalación y accesos
 
-1. En la instancia Supabase existente, aplica las migraciones anteriores que falten siguiendo el orden del README. Después ejecuta `panel-basico.sql` en SQL Editor. La migración conserva tablas, ventas, clientes, comisiones y participaciones anteriores; puede volver a ejecutarse.
+1. En la instancia Supabase existente, aplica las migraciones anteriores que falten siguiendo el orden del README. Después ejecuta `panel-basico.sql` y `panel-oro-canales.sql`, en ese orden, en SQL Editor. Conservan tablas, ventas, clientes, comisiones y participaciones anteriores; pueden volver a ejecutarse respetando ese orden. Si ya instalaste el panel básico, basta aplicar `panel-oro-canales.sql`.
 2. Crea las cuentas del desarrollador, propietario y recepción en **Authentication → Users**, con sus correos reales y sus propias contraseñas. No hay credenciales predeterminadas en el código. Mantén habilitada la confirmación de correo según la configuración de Auth.
 3. Autoriza al desarrollador con su UID real desde SQL Editor:
 
@@ -48,7 +48,7 @@ En **Configuración → Módulos**, el desarrollador puede cambiar las funcional
 - En **Registrar visita**, selecciona servicio, importe, tipo, canal y pago. Los datos de identidad son opcionales. Para un cliente existente, abre **Identificar cliente** y busca su ficha. El celular se normaliza con el mecanismo existente y evita crear otra ficha con el mismo número.
 - En **Clientes y visitas**, busca por nombre o celular, fechas y canal. Selecciona un cliente para ver su historial completo, con paginación. Las visitas básicas y las ventas avanzadas comparten el historial; las ventas con varios servicios cuentan como una visita.
 - El propietario puede corregir servicio, importe, canal, tipo y método de pago de una visita básica. Se exige motivo y versión vigente; queda una auditoría antes/después. Las participaciones confirmadas conservan su identidad y elegibilidad. Las ventas avanzadas mantienen su flujo de anulación y liquidación original.
-- La participación en Cliente de Oro exige una visita pagada, identificada, de origen web y que cumpla las condiciones vigentes. Se confirma al registrar la visita o desde su historial. Un cliente cuenta una vez por campaña. Los reintentos usan el mismo identificador y la misma solicitud; una respuesta perdida no crea otra visita. El ganador es la participación válida número 100 cuando la meta configurada es 100. El propietario confirma la entrega del premio.
+- La participación en Cliente de Oro desde el panel básico exige una visita pagada, identificada y dentro de la vigencia de una campaña publicada y abierta. **Se admite cualquier canal de llegada**, incluido Desconocido. Se confirma al registrar la visita o desde su historial. El canal original se conserva y participar no convierte una visita en una venta atribuida a la web. Un cliente cuenta una vez por campaña. Los reintentos usan el mismo identificador y la misma solicitud; una respuesta perdida no crea otra visita. El ganador es la participación válida número 100 cuando la meta configurada es 100. El propietario confirma la entrega del premio. Revisa que las condiciones publicadas reflejen los canales admitidos. Los rechazos al confirmar desde el historial indican si falta publicar, si la campaña terminó o alcanzó la meta, si la visita es anterior a su publicación o si el cliente ya participa.
 - **Inicio** muestra visitas, ingresos cobrados, clientes nuevos, visitas recurrentes y atribución web para hoy, últimos siete días o este mes, en hora de Guayaquil. Los clientes nuevos identificados se cuentan una vez por período; las visitas anónimas declaradas nuevas se cuentan individualmente. Los registros antiguos sin identidad ni clasificación se muestran como sin clasificar. La atribución usa el canal de cada visita, sin inferir ventas adicionales ni ganancias netas. Las vistas de página y los clics digitales se presentan por separado.
 
 ## QR de los espejos
@@ -62,6 +62,7 @@ Las tarjetas, sellos y canjes anteriores se conservan. Solo vuelven a mostrarse 
 | Archivos | Cambio |
 | --- | --- |
 | `panel-basico.sql` | Roles, módulos, protección de las RPC anteriores y políticas directas; visitas en `mvp_orders`/`mvp_sales`, consultas limitadas, impacto, auditoría y confirmación de participaciones. |
+| `panel-oro-canales.sql` | Habilita cualquier canal en registro y confirmación básicos; conserva atribución, vigencia, permisos y participantes anteriores; detalla los motivos de rechazo. |
 | `src/panelAccess.ts`, `src/ContentPanel.tsx` | Acceso obtenido del servidor, navegación por módulos y vistas autorizadas. |
 | `src/basicPanelApi.ts`, `src/BasicPanel.tsx`, `src/basic-panel.css` | Formulario rápido, historial, correcciones, indicadores y campaña básica con estilos existentes. |
 | `src/AdminSettings.tsx`, `src/panelSettings.ts` | Roles de equipo y configuración central de módulos para el desarrollador. |
@@ -72,6 +73,8 @@ Las tarjetas, sellos y canjes anteriores se conservan. Solo vuelven a mostrarse 
 Las tablas internas nuevas tienen RLS y no conceden acceso directo a usuarios públicos o autenticados. Las funciones públicas conceden ejecución explícita y las funciones administrativas validan rol y módulo antes de acceder a datos. El manifiesto de `panel-basico.sql` añade las comprobaciones a las RPC existentes conservando sus firmas y lógica avanzada. Si se añade una RPC administrativa en el futuro, debe usar `require_panel_module` y revocar la ejecución de `PUBLIC`/`anon`; el manifiesto identifica las funciones anteriores que ya están protegidas. Referencia: [seguridad de funciones en Supabase](https://supabase.com/docs/guides/database/functions).
 
 ## Validación
+
+Para borrar las pruebas del panel básico, usa [limpiar-pruebas-panel-basico.sql](limpiar-pruebas-panel-basico.sql). **Antes de introducirlas**, ejecuta `select now();` en SQL Editor y guarda el resultado. Al terminar, coloca esa fecha en `fecha_inicio` dentro del archivo y verifica el UID de `usuario`. El script elimina las visitas básicas registradas por esa cuenta desde ese momento, sus participaciones y las fichas nuevas que queden sin referencias. Conserva cuentas, permisos, configuración, ventas avanzadas, datos anteriores e interacciones digitales. Si el premio se entregó a un ganador de prueba, restablece la campaña activa conservando sus condiciones; si las pruebas pertenecen a una campaña archivada o una liquidación, cancela la limpieza para evitar modificar ese historial. El script se ejecuta manualmente, nunca como una migración de instalación.
 
 ```sh
 npm test

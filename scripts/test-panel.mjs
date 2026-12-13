@@ -41,8 +41,11 @@ try {
   await sql(`insert into public.mvp_sales(id,service_id,service_name,barber_id,barber_name,amount,
     payment_method,channel,commission_percent,commission_amount) values($1,0,'Corte anterior',$2,'Barbero de prueba',20,'cash','web',40,8)`, [historical, barber]);
   const migration = await readFile(new URL('../panel-basico.sql', import.meta.url), 'utf8');
+  const channelMigration = await readFile(new URL('../panel-oro-canales.sql', import.meta.url), 'utf8');
   await db.exec(migration);
   await db.exec(migration); // Safe to apply twice, with historical rows present.
+  await db.exec(channelMigration);
+  await db.exec(channelMigration);
   await sql("insert into public.panel_members values($1,'owner')", [accounts.owner]);
 
   await as('superadmin', async () => {
@@ -110,7 +113,7 @@ try {
     await denied(record,[uid(23),-1,'web','new',null,null,false],'22023');
     await denied(record,[uid(24),10.123,'web','new',null,null,false],'22023');
     await denied(record,[uid(25),10,'web','new',null,null,true],'22023');
-    await denied(record,[uid(26),10,'unknown','new','Persona',null,true],'22023');
+    await denied(record,[uid(26),10,'invalid-channel','new','Persona',null,true],'22023');
     await denied(record,[uid(27),0,'web','new','Persona',null,true],'22023');
     await denied("select public.claim_mvp_loyalty_card('bad','bad',true)");
     await denied("select public.get_mvp_loyalty_card('bad')");
@@ -130,6 +133,81 @@ try {
     check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,2,'Manual confirmation is idempotent');
     await denied('select public.confirm_basic_gold_visit($1)',[historical],'22023');
   });
+  // Every basic arrival channel is eligible. Test both registration and manual
+  // history confirmation, preserving web attribution and the existing dates.
+  await db.exec('reset role');
+  await db.exec('begin');
+  try {
+    let firstClient;
+    const priorImpact = await as('owner', () => value('select public.get_basic_impact($1,$2) as value',[today,today]));
+    const expectFailure = async (statement, args, code='42501', detail) => {
+      await db.exec('savepoint gold_validation_error');
+      try {
+        await assert.rejects(sql(statement,args),error => error.code===code && (!detail || error.detail===detail));
+        checks++;
+      } finally {
+        await db.exec('rollback to savepoint gold_validation_error');
+        await db.exec('release savepoint gold_validation_error');
+      }
+    };
+    const allChannels = ['web','google','instagram','tiktok','referral','regular','other','unknown'];
+    await as('reception', async () => {
+      const before = await value('select public.get_basic_gold_campaign() as value');
+      for (const [index, channel] of allChannels.entries()) {
+        const direct = await value(record,[uid(600+index),1,channel,'new',`Canal directo ${index}`,null,true]);
+        check(direct.channel,channel,'Registration retains actual arrival channel');
+        const pending = await value(record,[uid(700+index),1,channel,'new',`Canal manual ${index}`,null,false]);
+        firstClient ??= pending.client_id;
+        await sql('select public.confirm_basic_gold_visit($1)',[pending.id]);
+        await sql('select public.confirm_basic_gold_visit($1)',[pending.id]);
+      }
+      check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,before.valid_visits+16,'All channels count once per confirmed client');
+    });
+    await as('owner', async () => {
+      const impact = await value('select public.get_basic_impact($1,$2) as value',[today,today]);
+      check(impact.web_visits,priorImpact.web_visits+2,'Other campaign channels never become web visits');
+      check(impact.web_revenue,priorImpact.web_revenue+2,'Web revenue keeps original attribution');
+      const duplicate = await value("select public.record_basic_visit($1,0,1,'cash','instagram','returning',$2) as value",[uid(720),firstClient]);
+      await expectFailure('select public.confirm_basic_gold_visit($1)',[duplicate.id],'22023','GOLD_CUSTOMER_ALREADY_PARTICIPATING');
+    });
+    await db.exec('reset role');
+    check(await value('select gold_eligible as value from public.mvp_sales where id=$1',[uid(720)]),false,'Duplicate manual confirmation leaves sale unmarked');
+    // Channel corrections remain audited and must not invalidate participation.
+    const editable = await value('select to_jsonb(v) as value from public.basic_visit_records v where id=$1',[uid(600)]);
+    await as('owner', async () => {
+      await sql("select public.correct_basic_visit($1,$2,0,1,'instagram','new','cash','Canal corregido')",[editable.id,editable.updated_at]);
+      check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,18);
+    });
+    const pendingId = uid(721);
+    await as('owner', async () => { await value(record,[pendingId,1,'instagram','new','Pendiente de campaña',null,false]); });
+    await db.exec('reset role');
+    const approved = await value('select approved_at as value from public.gold_campaign where id=1');
+    const expectReason = async reason => {
+      await as('owner', async () => {
+        await expectFailure('select public.confirm_basic_gold_visit($1)',[pendingId],'22023',reason);
+      });
+      await db.exec('reset role');
+    };
+    await sql('update public.gold_campaign set approved_at=null where id=1');
+    await expectReason('GOLD_CAMPAIGN_NOT_PUBLISHED');
+    await sql('update public.gold_campaign set approved_at=$1,ended_at=now() where id=1',[approved]);
+    await expectReason('GOLD_CAMPAIGN_CLOSED');
+    await sql('update public.gold_campaign set ended_at=null where id=1');
+    await sql("update public.mvp_sales set created_at=$1::timestamptz-interval '1 minute' where id=$2",[approved,pendingId]);
+    await expectReason('GOLD_VISIT_BEFORE_CAMPAIGN');
+    await sql('update public.mvp_sales set created_at=clock_timestamp() where id=$1',[pendingId]);
+    await sql('update public.gold_campaign set target=18 where id=1');
+    await expectReason('GOLD_CAMPAIGN_GOAL_REACHED');
+    await sql('update public.gold_campaign set target=100 where id=1');
+    await as('anon', async () => {
+      check((await sql('select * from public.get_public_gold_campaign()')).rows[0].valid_visits,18,'Public count includes confirmed visits from every channel');
+      await expectFailure('select public.confirm_basic_gold_visit($1)',[pendingId]);
+    });
+    await as('superadmin', async () => {
+      await expectFailure(`select public.record_mvp_order($1,$2,'cash','instagram',true,
+        jsonb_build_array(jsonb_build_object('service_id',0,'barber_id',$3::text,'amount',20,'promotion_id',null)))`,[uid(722),firstClient,barber],'22023');
+    });
+  } finally { await db.exec('rollback'); await db.exec('reset role'); }
   await as('outsider', async () => {
     check((await value('select public.get_panel_access() as value')).role,null);
     for (const endpoint of ['get_basic_catalog','get_basic_visits','get_basic_gold_campaign','search_basic_clients']) {
@@ -203,7 +281,43 @@ try {
   check(Number(await value('select count(*) as value from public.mvp_sales where order_id=$1 and commission_amount is null',[visitId])),1,'Basic visits create no commissions');
   // Reapplying with real visits must preserve configuration, roles and progress.
   await db.exec(migration);
+  await db.exec(channelMigration);
   await as('owner', async () => { check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,100); });
+  // Validate the manual cleanup against the same real PostgreSQL fixture, then
+  // roll it back so the remaining campaign/archive tests retain their data.
+  const cleanupSource = await readFile(new URL('../limpiar-pruebas-panel-basico.sql', import.meta.url), 'utf8');
+  const cleanup = cleanupSource
+    .replace("usuario uuid := '8a355455-2a82-46cf-88ae-0b81ab55c98a';", `usuario uuid := '${accounts.reception}';`)
+    .replace('fecha_inicio timestamptz := null;', "fecha_inicio timestamptz := '2000-01-01T00:00:00Z';")
+    .replace(/^begin;\r?\n/m, '').replace(/commit;\s*$/i, '');
+  await db.exec('reset role');
+  await db.exec('begin');
+  try {
+    await sql("update public.mvp_clients set created_at='1999-01-01T00:00:00Z' where name='Cliente Dos'");
+    await db.exec(cleanup);
+    check(Number(await value('select count(*) as value from public.mvp_orders where registered_by=$1 and basic_visit',[accounts.reception])),0,'Cleanup removes only selected basic visits');
+    check(Number(await value('select count(*) as value from public.mvp_sales where id=$1',[historical])),1,'Cleanup keeps advanced sales');
+    check(Number(await value('select commission_amount as value from public.mvp_sales where id=$1',[historical])),8,'Cleanup keeps advanced commissions');
+    check(Number(await value('select count(*) as value from public.mvp_orders where id=$1',[visitId])),1,'Cleanup keeps other users visits');
+    check(Number(await value('select count(*) as value from public.panel_members')),1,'Cleanup preserves access');
+    check(Number(await value('select count(*) as value from public.panel_visit_corrections')),1,'Cleanup keeps unrelated corrections');
+    check(Number(await value('select count(*) as value from public.mvp_clients where name=\'Participante 100\'')),0,'Cleanup removes unused test client');
+    check(Number(await value('select count(*) as value from public.mvp_clients where name=\'Cliente Dos\'')),1,'Cleanup preserves preexisting client without remaining visits');
+    check((await sql('select rewarded_at,ended_at,winner_sale_id from public.gold_campaign')).rows[0],
+      { rewarded_at: null, ended_at: null, winner_sale_id: null },'Cleanup clears test winner and delivery together');
+    check((await sql('select * from public.gold_campaign_progress(100)')).rows[0].valid_visits,1,'Cleanup keeps other users participation');
+    check((await sql('select * from natgold_pruebas_resultado')).rows[0].visitas_eliminadas,99);
+  } finally { await db.exec('rollback'); }
+  await db.exec('begin');
+  try {
+    await sql("update public.mvp_orders set created_at='1999-01-01T00:00:00Z' where id=$1",[uid(30)]);
+    await db.exec(cleanup);
+    check(Number(await value('select count(*) as value from public.mvp_orders where id=$1',[uid(30)])),1,'Cleanup preserves visits before cutoff');
+  } finally { await db.exec('rollback'); }
+  try {
+    await assert.rejects(db.exec(cleanupSource), error => error.code === 'P0001' && error.message.includes('fecha_inicio'));
+    checks++;
+  } finally { await db.exec('rollback'); }
   await as('superadmin', async () => {
     const campaign = await value('select public.get_gold_campaign_console() as value');
     check(await value('select public.restart_gold_campaign($1) as value',[campaign.revision]),true);
@@ -213,6 +327,13 @@ try {
     await sql("select public.save_mvp_team_member('owner@test.invalid','reception')");
   });
   await as('owner', async () => { check((await value('select public.get_panel_access() as value')).role,'reception','Role changes use current database membership'); });
+  await db.exec('reset role');
+  await db.exec('begin');
+  try {
+    await assert.rejects(db.exec(cleanup), error => error.code === 'P0001' && error.message.includes('archivada'));
+    checks++;
+  } finally { await db.exec('rollback'); }
+  check(Number(await value('select count(*) as value from public.gold_campaign_archive')),1,'Cleanup cannot erase archived campaigns');
   console.log(`Panel: ${checks} checks passed.`);
 } catch (error) {
   console.error('Panel test failed:', error.message, error.code || '', error.where || '', error.query || '');
