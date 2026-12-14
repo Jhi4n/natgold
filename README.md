@@ -49,7 +49,7 @@ La etapa inicial se configura con [ADMIN-BASICO.md](ADMIN-BASICO.md). Aplica `pa
 
 1. En un Supabase nuevo, abre **SQL Editor** y ejecuta `content.sql`, `visit.sql`, `reception.sql`, `mvp.sql`, `fidelidad.sql` y `cliente-oro.sql`, en ese orden. Si ya utilizas el panel anterior, empieza en el siguiente paso.
 2. Aplica [panel-operaciones.sql](panel-operaciones.sql), [panel-configuracion.sql](panel-configuracion.sql), [panel-fidelidad.sql](panel-fidelidad.sql), [panel-campanas.sql](panel-campanas.sql) y [panel-reportes.sql](panel-reportes.sql), en ese orden. Las ventas anteriores conservan sus importes y comisiones y aparecen como ventas de un servicio. Las fichas del primer registro de recepción quedan en su archivo histórico.
-3. Crea las cuentas en **Authentication → Users**. El primer administrador se autoriza por UID en `public.campaign_owners`. Después puede asignar roles a las cuentas existentes desde **Configuración → Usuarios**. Los accesos de recepción que ya están en `public.reception_staff` siguen vigentes.
+3. Aplica `panel-basico.sql`, `panel-oro-canales.sql` y [panel-equipo.sql](panel-equipo.sql), en ese orden. Crea la primera cuenta en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
 4. Copia [.env.example](.env.example) a `.env.local` y completa los valores. En Vercel usa las mismas variables con la clave **pública**. Ejecuta `npm install` y `npm run dev` para probar `/?panel=1`. Publica el código después de aplicar las migraciones.
 5. Completa los precios reales y activa los pagos disponibles en **Configuración → Catálogo y pagos**. Agrega o actualiza a los barberos con su comisión y, si aplica, sus precios particulares. El catálogo operativo se instala con los nombres de servicios existentes. El administrador fija sus precios antes de que recepción los pueda cobrar.
 6. Revisa los datos públicos del local en **Configuración → Negocio**. Completa en **Fidelización** el enlace de reseñas, los beneficios y las reglas de sellos cuando estén aprobadas.
@@ -63,6 +63,23 @@ values ('UID_DEL_PROPIETARIO') on conflict do nothing;
 insert into public.reception_staff (user_id)
 values ('UID_DE_RECEPCION') on conflict do nothing;
 ```
+
+### Cuentas del equipo y recuperación
+
+1. Publica la función de Supabase desde la raíz del proyecto con `supabase functions deploy provision-employee --project-ref TU_PROJECT_REF`. Usa las credenciales de servidor integradas de Edge Functions. En Vercel se usa la clave pública de `.env.example`. [Despliegue de Edge Functions](https://supabase.com/docs/guides/functions/deploy)
+2. En **Authentication → URL Configuration**, establece el dominio de producción como Site URL y agrega `https://TU_DOMINIO/?panel=1&recuperar=1` a Redirect URLs. Para probar en local, registra también la URL con el origen exacto que uses, por ejemplo `http://localhost:5173/?panel=1&recuperar=1`. La plantilla de recuperación usa el enlace estándar `{{ .ConfirmationURL }}`. Mantén habilitado el acceso por correo y configura SMTP para enviar correos a los empleados. [URLs de redirección](https://supabase.com/docs/guides/auth/redirect-urls) · [SMTP de Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp)
+3. En **Configuración → Usuarios → Crear cuenta**, ingresa el correo y elige el rol. Para un barbero, selecciona su ficha de **Barberos**. Comparte la contraseña temporal generada por un canal privado. La contraseña aparece al crear la cuenta. El primer acceso exige elegir una nueva, de al menos 12 caracteres, y volver a iniciar sesión. Si el empleado pierde la clave temporal, puede solicitar un enlace desde **¿Olvidaste tu contraseña?**.
+4. Para una cuenta existente, usa **Asignar a cuenta existente** o **Editar acceso**. El rol y el vínculo de barbero cambian sin restablecer la contraseña actual. **Revocar acceso** retira los permisos del panel y conserva el historial comercial. El superadministrador puede administrar también las cuentas de propietario y los módulos.
+
+| Rol | Acceso |
+| --- | --- |
+| Administrador | Equipo, operación, configuración comercial, reportes generales y actividad de sus propios cobros. |
+| Barbero | Servicios, comisiones y liquidaciones de la ficha vinculada a su cuenta. |
+| Recepcionista | Registro de visitas, clientes, Cliente de Oro, cobro con barbero y resumen de sus propios cobros. |
+
+Recepción usa **Cobrar con barbero** cuando el servicio debe generar una comisión. **Registrar visita** conserva el registro rápido. En el panel del barbero, las comisiones se agrupan por fecha del servicio y las liquidaciones por fecha de pago, en hora de Guayaquil. El resumen de recepción muestra los cobros a clientes registrados por esa cuenta.
+
+Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en la instancia de destino. `npm test` verifica los permisos y el aislamiento de datos en PostgreSQL local. `npm run test:ui` usa respuestas simuladas para probar los flujos de navegador.
 
 ### Operación diaria
 

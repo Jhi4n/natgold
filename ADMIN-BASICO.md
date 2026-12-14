@@ -2,6 +2,8 @@
 
 Esta etapa usa el mismo proyecto React, Supabase Auth y las tablas comerciales del panel avanzado. No requiere otra base de datos. Aplica [panel-basico.sql](panel-basico.sql) **después de `panel-reportes.sql`** y luego [panel-oro-canales.sql](panel-oro-canales.sql), que habilita participaciones desde cualquier canal en el panel básico.
 
+Para dar de alta empleados desde el panel y habilitar el acceso personal y la recuperación de contraseñas, aplica [panel-equipo.sql](panel-equipo.sql) después de `panel-oro-canales.sql`. Si vuelves a ejecutar las migraciones anteriores, termina con `panel-equipo.sql`. Sigue la [configuración de cuentas del equipo](README.md#cuentas-del-equipo-y-recuperación).
+
 ## Instalación y accesos
 
 1. En la instancia Supabase existente, aplica las migraciones anteriores que falten siguiendo el orden del README. Después ejecuta `panel-basico.sql` y `panel-oro-canales.sql`, en ese orden, en SQL Editor. Conservan tablas, ventas, clientes, comisiones y participaciones anteriores; pueden volver a ejecutarse respetando ese orden. Si ya instalaste el panel básico, basta aplicar `panel-oro-canales.sql`.

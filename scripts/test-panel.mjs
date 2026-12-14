@@ -10,9 +10,10 @@ const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const accounts = { superadmin: uid(1), owner: uid(2), reception: uid(3), outsider: uid(4) };
 let checks = 0;
 function check(actual, expected, message) { assert.deepEqual(actual, expected, message); checks++; }
-async function as(role, action) {
+async function as(role, action, sessionId = null) {
   await db.exec('reset role');
   await sql("select set_config('request.jwt.claim.sub',$1,false)", [accounts[role] || '']);
+  await sql("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ session_id: sessionId })]);
   await db.exec(`set role ${role === 'anon' ? 'anon' : 'authenticated'}`);
   return action();
 }
@@ -23,9 +24,13 @@ try {
   await db.exec(`
     create role anon; create role authenticated;
     create schema auth;
-    create table auth.users(id uuid primary key,email text);
+    create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb,
+      encrypted_password text,recovery_token text);
+    create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),created_at timestamptz not null);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as
+      $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
     grant usage on schema auth to anon,authenticated;
     grant execute on function auth.uid() to anon,authenticated;
   `);
@@ -334,6 +339,114 @@ try {
     checks++;
   } finally { await db.exec('rollback'); }
   check(Number(await value('select count(*) as value from public.gold_campaign_archive')),1,'Cleanup cannot erase archived campaigns');
+
+  const employeeMigration = await readFile(new URL('../panel-equipo.sql', import.meta.url), 'utf8');
+  await db.exec(employeeMigration);
+  await db.exec(employeeMigration);
+  Object.assign(accounts, { admin: uid(501), barber: uid(502), otherBarber: uid(503) });
+  const otherProfile = uid(504);
+  const firstSession = uid(505);
+  const nextSession = uid(506);
+  const developerSession = uid(507);
+  await sql("insert into public.mvp_barbers(id,name,commission_percent) values($1,'Otro barbero',50)", [otherProfile]);
+  await sql("insert into auth.users(id,email,encrypted_password) values($1,'admin@test.invalid','temporary-admin')", [accounts.admin]);
+  // Auth sets trusted app metadata after inserting the user, inside its transaction.
+  await sql(`update auth.users set raw_app_meta_data='{"natgold_employee":{"role":"admin"}}' where id=$1`, [accounts.admin]);
+  const provision = `insert into auth.users(id,email,encrypted_password,raw_app_meta_data)
+    values($1,$2,'temporary-barber',jsonb_build_object('natgold_employee',jsonb_build_object('role','barber','barber_id',$3::uuid)))`;
+  await sql(provision,[accounts.barber,'barber@test.invalid',barber]);
+  await sql(provision,[accounts.otherBarber,'otherbarber@test.invalid',otherProfile]);
+  await denied(provision,[uid(508),'duplicate@test.invalid',barber],'23505');
+  check((await sql("select id from auth.users where email='duplicate@test.invalid'")).rows.length,0,'Duplicate profile rolls back Auth record');
+  await sql("insert into auth.sessions values($1,$2,now()-interval '1 hour'),($3,$4,now())",[firstSession,accounts.admin,developerSession,accounts.superadmin]);
+  await as('superadmin', async () => {
+    await sql('select public.authorize_panel_provisioning()');
+    const team = await value('select public.get_panel_team() as value');
+    check(team.members.find(member => member.id === accounts.admin).password_pending,true);
+    check(team.members.find(member => member.id === accounts.barber).barber_id,barber);
+    check(JSON.stringify(team).includes('temporary'),false,'Team listing never returns credentials');
+  }, developerSession);
+  await as('admin', async () => {
+    const access = await value('select public.get_panel_access() as value');
+    check(access.password_state,'change_required'); check(access.role,null);
+    await denied('select public.authorize_panel_provisioning()');
+    await denied('select public.get_panel_team()');
+    await denied('select public.get_mvp_commission_ledger($1,$2)',[today,today]);
+  }, firstSession);
+  await db.exec('reset role');
+  await sql("update auth.users set encrypted_password='newly-encrypted-temporary-hash' where id=$1",[accounts.admin]);
+  await as('admin', async () => {
+    check((await value('select public.get_panel_access() as value')).password_state,'change_required','Re-encryption does not activate the temporary password');
+  }, firstSession);
+  await db.exec('reset role');
+  await sql("update auth.users set encrypted_password='chosen-admin',recovery_token='' where id=$1",[accounts.admin]);
+  await sql('insert into auth.sessions values($1,$2,clock_timestamp())',[nextSession,accounts.admin]);
+  await as('admin', async () => {
+    check((await value('select public.get_panel_access() as value')).password_state,'sign_in_again');
+    await denied('select public.get_panel_team()');
+  }, firstSession);
+  await as('admin', async () => {
+    check((await value('select public.get_panel_access() as value')).role,'admin');
+    await sql('select public.authorize_panel_provisioning()');
+    await denied("select public.save_panel_team_member('superadmin@test.invalid','none')");
+    await denied("select public.save_panel_team_member('outsider@test.invalid','superadmin')");
+    await denied("select public.save_panel_team_member('admin@test.invalid','none')",[],'22023');
+    await denied("select public.save_panel_module('advanced_sales',true)");
+    await sql("select public.save_panel_team_member('outsider@test.invalid','reception')");
+  }, nextSession);
+
+  const checkout = `select public.record_mvp_order($1,null,'cash','unknown',false,
+    jsonb_build_array(jsonb_build_object('service_id',0,'barber_id',$2::text,'amount',$3::numeric))) as value`;
+  let paidLine;
+  const receptionTotals = await as('reception', async () => {
+    const initial = await value('select public.get_my_checkout_activity($1,$2) as value',[today,today]);
+    const catalog = await value('select public.get_mvp_checkout_catalog() as value');
+    check(catalog.barbers[0].commission_percent,null,'Reception cannot see the commission rate');
+    const sale = await value(checkout,[uid(510),barber,20]);
+    paidLine = sale.lines[0].id;
+    check(sale.lines[0].commission_amount,null,'Reception receipt hides commissions');
+    check((await value(checkout,[uid(510),barber,20])).id,sale.id,'Checkout retry returns the same sale');
+    await denied(checkout,[uid(511),barber,1]);
+    await denied('select public.get_mvp_orders($1,$2)',[today,today]);
+    await denied('select public.get_my_barber_activity($1,$2)',[today,today]);
+    await denied('select public.get_panel_team()');
+    await denied('select public.authorize_panel_provisioning()');
+    const activity = await value('select public.get_my_checkout_activity($1,$2) as value',[today,today]);
+    check(activity.visits,initial.visits+1); check(activity.collected,initial.collected+20);
+    return activity;
+  });
+  await as('outsider', async () => {
+    check((await value('select public.get_my_checkout_activity($1,$2) as value',[today,today])).collected,0,'Other receptionist cannot see those receipts');
+    await value(checkout,[uid(512),otherProfile,20]);
+  });
+  await as('reception', async () => {
+    check(await value('select public.get_my_checkout_activity($1,$2) as value',[today,today]),receptionTotals);
+  });
+  await as('admin', async () => {
+    const payment = await value('select public.record_mvp_settlement($1,$2,$3,null) as value',[uid(513),barber,[paidLine]]);
+    check(payment.amount,8);
+    await value('select public.record_mvp_settlement($1,$2,$3,null) as value',[uid(514),barber,[historical]]);
+  }, nextSession);
+
+  const barberSession = uid(515);
+  await db.exec('reset role');
+  await sql("update auth.users set encrypted_password='chosen-barber',recovery_token='' where id=$1",[accounts.barber]);
+  await sql('insert into auth.sessions values($1,$2,clock_timestamp())',[barberSession,accounts.barber]);
+  await as('barber', async () => {
+    const access = await value('select public.get_panel_access() as value');
+    check(Object.keys(access.modules).filter(key => access.modules[key]),['my_barber_activity']);
+    const report = await value('select public.get_my_barber_activity($1,$2) as value',[today,today]);
+    check(report.services,2); check(report.generated,16); check(report.paid,24); check(report.pending,0);
+    check(report.lines.some(line => line.status==='voided_paid'),true);
+    check(report.lines.some(line => line.commission===10),false,'Other barber commissions are excluded');
+    check(JSON.stringify(report).includes('client'),false,'Personal report does not include customer data');
+    await denied('select public.get_mvp_commission_ledger($1,$2,$3)',[today,today,otherProfile]);
+    await denied('select public.get_my_checkout_activity($1,$2)',[today,today]);
+    await denied('select public.search_basic_clients()');
+    await denied('select * from public.panel_members');
+  }, barberSession);
+  await as('admin', async () => { await sql("select public.save_panel_team_member('barber@test.invalid','none')"); }, nextSession);
+  await as('barber', async () => { await denied('select public.get_my_barber_activity($1,$2)',[today,today]); }, barberSession);
   console.log(`Panel: ${checks} checks passed.`);
 } catch (error) {
   console.error('Panel test failed:', error.message, error.code || '', error.where || '', error.query || '');

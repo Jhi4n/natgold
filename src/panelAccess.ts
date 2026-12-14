@@ -8,17 +8,28 @@ export const moduleLabels = {
   cash_management: 'Control de caja (etapa futura)', advanced_analytics: 'Estadísticas completas',
   advanced_loyalty: 'Fidelización avanzada', accounting: 'Contabilidad (etapa futura)',
   configuration: 'Configuración del desarrollador', promotions: 'Publicaciones y campañas',
+  staff_checkout: 'Cobro con barbero en recepción',
 } as const;
-export type Module = keyof typeof moduleLabels;
-export type PanelRole = 'superadmin' | 'owner' | 'reception';
-export type PanelAccess = { role: PanelRole | null; modules: Partial<Record<Module, boolean>> };
-export const roleLabels = { superadmin: 'Superadministrador', owner: 'Propietario', reception: 'Recepción' };
-const receptionModules: Module[] = ['visit_registration', 'basic_customer_history', 'golden_customer_campaign'];
+export type Module = keyof typeof moduleLabels | 'my_barber_activity' | 'my_checkout_activity';
+export type PanelRole = 'superadmin' | 'owner' | 'admin' | 'barber' | 'reception';
+export type EmployeeRole = Extract<PanelRole, 'admin' | 'barber' | 'reception'>;
+export type PanelAccess = {
+  role: PanelRole | null; modules: Partial<Record<Module, boolean>>;
+  barber_id?: string | null;
+  password_state?: 'ready' | 'change_required' | 'sign_in_again';
+};
+export const roleLabels: Record<PanelRole, string> = {
+  admin: 'Administrador', barber: 'Barbero', reception: 'Recepcionista', superadmin: 'Superadministrador', owner: 'Propietario',
+};
+const receptionModules: Module[] = ['visit_registration', 'basic_customer_history', 'golden_customer_campaign', 'staff_checkout', 'my_checkout_activity'];
 
 export function canUse(access: PanelAccess | null, module: Module) {
   if (!access?.role) return false;
-  if (access.role === 'superadmin') return true;
-  if (module === 'configuration' || (access.role === 'reception' && !receptionModules.includes(module))) return false;
+  if (access.role === 'barber') return module === 'my_barber_activity' && access.modules[module] === true;
+  if (module === 'my_barber_activity') return false;
+  if (access.role === 'superadmin') return access.modules[module] ?? true;
+  if (access.role === 'reception' && !receptionModules.includes(module)) return false;
+  if (access.role === 'owner' && ['configuration', 'staff_checkout', 'my_checkout_activity'].includes(module)) return false;
   return access.modules[module] === true;
 }
 

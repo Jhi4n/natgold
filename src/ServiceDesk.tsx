@@ -190,7 +190,9 @@ function resolveLine(line: DraftLine, services: CatalogService[], barbers: Catal
 
 const cents = (amount: number) => Math.round(amount * 100);
 
-export function ServiceDesk({ owner, revision, onChanged }: { owner: boolean; revision: number; onChanged: () => void }) {
+export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true }: {
+  owner: boolean; revision: number; onChanged: () => void; campaignAllowed?: boolean;
+}) {
   const formId = useId();
   const [client, setClient] = useState<Client | null>(null);
   const [creating, setCreating] = useState(false);
@@ -242,16 +244,16 @@ export function ServiceDesk({ owner, revision, onChanged }: { owner: boolean; re
   useEffect(() => {
     let current = true;
     setClientHistory(null);
-    if (clientId) {
+    if (clientId && owner) {
       getClientHistory(clientId).then(history => { if (current) setClientHistory(history); }).catch(() => {});
     }
     return () => { current = false; };
-  }, [clientId, revision]);
+  }, [clientId, owner, revision]);
 
   const now = Date.now();
   const resolved = lines.map(line => resolveLine(line, services, barbers, offers, now));
   const focused = resolved.find(row => row.line.id === focusId) ?? resolved[0];
-  const canMarkGold = !!client && channel === 'web' && goldActive;
+  const canMarkGold = campaignAllowed && !!client && channel === 'web' && goldActive;
   const complete = resolved.every(row => row.service && row.barber && row.amount != null &&
     Number.isFinite(row.amount) && row.amount >= 0 && row.amount <= maxServiceAmount && row.amount === cents(row.amount) / 100 &&
     (!row.line.promotionId || row.promotion));
@@ -325,7 +327,7 @@ export function ServiceDesk({ owner, revision, onChanged }: { owner: boolean; re
 
   return <div className="ops desk">
     {receipt && <div className="ops-success desk-receipt" role="status" tabIndex={-1} ref={receiptBanner}><CheckCircle2 size={20} aria-hidden="true"/>
-      <span>Venta registrada · {formatMoney(receipt.amount)} · <a href="#ventas">Ver ventas</a></span>
+      <span>Venta registrada · {formatMoney(receipt.amount)} · {owner ? <a href="#ventas">Ver ventas</a> : <a href="#mi-actividad">Mi actividad</a>}</span>
     </div>}
     <div className="desk-layout">
       <div className="desk-flow">
@@ -392,7 +394,8 @@ export function ServiceDesk({ owner, revision, onChanged }: { owner: boolean; re
             </div>}
           </DeskStage>
           <DeskStage number={3} title="Barbero responsable">
-            {!loading && !catalogError && !barbers.length && <p>Activa un barbero desde Barberos para registrar ventas.</p>}
+            {!loading && !catalogError && !barbers.length && <p>{owner ? 'Activa un barbero desde Barberos para registrar ventas.'
+              : 'Pide al administrador que habilite un barbero para registrar ventas.'}</p>}
             {barbers.length > 0 && <div className="desk-options desk-options-barbers" role="group" aria-label="Barberos activos">
               {barbers.map(barber => {
                 const selected = focused.line.barberId === barber.id;

@@ -7,10 +7,11 @@ import { LoyaltySettings } from './Loyalty';
 import { LoyaltyRewardSettings } from './LoyaltyRewards';
 import { formatMoney, operationError, payments } from './operations';
 import type { Payment } from './operations';
-import { getBusinessSettings, listTeam, saveBusinessSettings, saveTeamMember } from './panelSettings';
-import type { BusinessSettings, TeamMember, TeamRole } from './panelSettings';
-import { moduleLabels, readPanelModules, roleLabels, savePanelModule } from './panelAccess';
+import { getBusinessSettings, saveBusinessSettings } from './panelSettings';
+import type { BusinessSettings } from './panelSettings';
+import { moduleLabels, readPanelModules, savePanelModule } from './panelAccess';
 import type { Module } from './panelAccess';
+import { TeamSettings } from './TeamSettings';
 
 const requestError = (error: unknown, fallback: string, file = 'panel-configuracion.sql') => operationError(error, fallback, file);
 
@@ -163,66 +164,6 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
   </div>;
 }
 
-function TeamSettings({ currentUser }: { currentUser: string }) {
-  const [members, setMembers] = useState<TeamMember[] | null>(null);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [remove, setRemove] = useState<TeamMember | null>(null);
-  useEffect(() => {
-    let active = true;
-    listTeam().then(rows => { if (active) setMembers(rows); }).catch(error => {
-      if (active) setError(requestError(error, 'No se pudieron cargar los usuarios autorizados.'));
-    });
-    return () => { active = false; };
-  }, []);
-
-  async function save(email: string, role: TeamRole | 'none') {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      await saveTeamMember(email, role);
-      setMembers(await listTeam());
-      setRemove(null);
-      setMessage(role === 'none' ? 'Acceso revocado.' : 'Permiso guardado.');
-    } catch (error) {
-      setError(requestError(error, 'Verifica que el correo exista en Supabase Authentication y que puedas cambiar su rol.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    void save(String(data.get('email')).trim(), data.get('role') as TeamRole);
-  }
-
-  return <section className="ops-card ops-stack"><h2>Usuarios del panel</h2>
-    <p>Asigna un rol a una cuenta existente de Supabase Authentication.</p>
-    <form className="ops-stack" onSubmit={submit}>
-      <fieldset className="ops-grid" disabled={busy}>
-        <label>Correo de la cuenta<input type="email" name="email" required/></label>
-        <label>Rol<select name="role"><option value="reception">Recepción</option><option value="owner">Propietario</option><option value="superadmin">Superadministrador — desarrollador</option></select></label>
-      </fieldset>
-      <div><button className="admin-primary" type="submit" disabled={busy}>Guardar permiso</button></div>
-    </form>
-    {members ? <ul className="ops-team">{members.map(member => <li key={member.id}>
-      <div><strong>{member.email}</strong><small>{roleLabels[member.team_role]}</small></div>
-      {member.id !== currentUser && <button type="button" className="ops-button ops-danger" disabled={busy} onClick={() => setRemove(member)}>Revocar acceso</button>}
-    </li>)}</ul> : !error && <p role="status">Cargando usuarios…</p>}
-    {remove && <div className="ops-confirm ops-stack">
-      <p>Confirma que deseas revocar el acceso de {remove.email}.</p>
-      <div className="ops-actions"><button className="ops-button ops-danger" type="button" disabled={busy} onClick={() => void save(remove.email, 'none')}>Confirmar</button>
-        <button className="ops-button" type="button" disabled={busy} onClick={() => setRemove(null)}>Cancelar</button></div>
-    </div>}
-    {error && <p className="ops-error" role="alert">{error}</p>}
-    {message && <p className="ops-success" role="status">{message}</p>}
-  </section>;
-}
-
 function ModuleSettings({ onChanged }: { onChanged: () => void }) {
   const [modules, setModules] = useState<Partial<Record<Module, boolean>> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -238,7 +179,7 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
     finally { setBusy(false); }
   }
   return <section className="ops-card ops-stack"><h2>Módulos habilitados</h2>
-    <p>La configuración se aplica al propietario. Recepción conserva sus permisos operativos básicos. El desarrollador mantiene acceso completo.</p>
+    <p>Configura las secciones disponibles para el propietario y el cobro con barbero para recepción.</p>
     {modules ? Object.entries(moduleLabels).map(([key, label]) => <label className="ops-check" key={key}>
       <input type="checkbox" checked={modules[key as Module] === true} disabled={busy || ['configuration', 'cash_management', 'accounting'].includes(key)}
         onChange={event => void toggle(key as Module, event.target.checked)}/>{label}</label>) : !error && <p role="status">Consultando módulos…</p>}
@@ -246,19 +187,22 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
   </section>;
 }
 
-export function AdminSettings({ revision, currentUser, onChanged, archive, section }: {
-  revision: number; currentUser: string; onChanged: () => void; archive?: ReactNode; section?: string;
+export function AdminSettings({ revision, currentUser, developer, active, onChanged, archive, section }: {
+  revision: number; currentUser: string; developer: boolean; active: boolean; onChanged: () => void; archive?: ReactNode; section?: string;
 }) {
   const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['loyalty', 'Fidelización'], ['users', 'Usuarios'], ['modules', 'Módulos']] as const;
   const [tab, setTab] = useState<typeof tabs[number][0]>('business');
-  useEffect(() => { if (section === 'fidelidad') setTab('loyalty'); }, [section]);
+  useEffect(() => {
+    if (section === 'fidelidad') setTab('loyalty');
+    if (section === 'usuarios') setTab('users');
+  }, [section]);
   return <div className="ops ops-stack">
-    <div className="ops-actions" aria-label="Áreas de configuración">{tabs.map(([id, label]) =>
+    <div className="ops-actions" aria-label="Áreas de configuración">{tabs.filter(([id]) => id !== 'modules' || developer).map(([id, label]) =>
       <button className="ops-button" key={id} type="button" aria-pressed={id === tab} onClick={() => setTab(id)}>{label}</button>)}</div>
     {tab === 'business' && <><BusinessForm/>{archive}</>}
     {tab === 'catalog' && <CatalogSettings revision={revision} onChanged={onChanged}/>}
     {tab === 'loyalty' && <><LoyaltySettings/><LoyaltyRewardSettings/></>}
-    {tab === 'users' && <TeamSettings currentUser={currentUser}/>}
-    {tab === 'modules' && <ModuleSettings onChanged={onChanged}/>}
+    {tab === 'users' && active && <TeamSettings currentUser={currentUser} developer={developer} revision={revision}/>}
+    {tab === 'modules' && developer && <ModuleSettings onChanged={onChanged}/>}
   </div>;
 }

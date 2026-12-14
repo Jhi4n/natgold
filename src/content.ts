@@ -16,6 +16,14 @@ export type Content = { videos: Video[]; offers: Offer[]; featured: string | nul
 export const emptyContent: Content = { videos: [], offers: [], featured: null };
 
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
+// Supabase consumes the fragment during client initialization, before the panel renders.
+const authFragment = typeof window !== 'undefined' ? new URLSearchParams(window.location.hash.slice(1)) : null;
+let recoveryAccessToken = authFragment?.get('type') === 'recovery' ? authFragment.get('access_token') : null;
+export function matchesRecoveryLink(accessToken: string) {
+  if (recoveryAccessToken !== accessToken) return false;
+  recoveryAccessToken = null;
+  return true;
+}
 export const supabase = typeof window !== 'undefined' && env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
   ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
   : null;

@@ -334,6 +334,22 @@
 
 .admin-password-toggle:hover { color: var(--admin-accent); }
 
+.admin-auth-link {
+  width: fit-content;
+  margin-top: 12px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--admin-accent);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+
+.admin-login-form .admin-auth-link { justify-self: end; margin-top: 3px; }
+.admin-panel .admin-auth-status { margin: 10px 0 0; color: #bce0c6; font-size: 14px; }
+
 .admin-primary {
   display: flex;
   align-items: center;

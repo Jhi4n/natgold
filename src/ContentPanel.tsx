@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
-  ArrowRight, ArrowUpRight, BarChart3, CircleAlert, Crown, Ellipsis, Eye, EyeOff, House, ListChecks,
+  ArrowUpRight, BarChart3, CircleAlert, Crown, Ellipsis, House, ListChecks,
   LoaderCircle, LockKeyhole, LogOut, Megaphone, Plus, Scissors, Settings, UserRound, Users, Wallet,
 } from 'lucide-react';
 import { ContentEditor } from './ContentEditor';
@@ -13,10 +13,12 @@ import { TeamBarbers, CommissionLedger, SalesOrders } from './CommercialLedger';
 import { ReceptionPanel } from './ReceptionPanel';
 import { ClientsPage, ServiceDesk } from './ServiceDesk';
 import { VisitCampaignPanel } from './Visit';
-import { supabase } from './content';
+import { matchesRecoveryLink, supabase } from './content';
 import { BasicDashboard, BasicGoldCampaign, BasicHistory, BasicVisitForm } from './BasicPanel';
 import { canUse, readPanelAccess, roleLabels } from './panelAccess';
 import type { Module, PanelAccess } from './panelAccess';
+import { AuthFeedback, ChangePassword, RecoverPassword, SignIn } from './PanelAuth';
+import { EmployeeActivity } from './EmployeeActivity';
 import './admin.css';
 
 type Access = PanelAccess & { userId: string; failed?: boolean };
@@ -24,6 +26,7 @@ type Access = PanelAccess & { userId: string; failed?: boolean };
 const panelPages = [
   { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, module: 'basic_dashboard', description: 'Resumen general de la barbería.' },
   { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: Scissors, module: 'visit_registration', description: 'Selecciona los servicios, asigna al barbero y confirma el pago.' },
+  { id: 'cobrar', label: 'Cobrar con barbero', short: null, icon: Scissors, module: 'staff_checkout', description: 'Registra servicios con el barbero responsable y el precio configurado.' },
   { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, module: 'advanced_sales', description: 'Consulta servicios cobrados y anulaciones.' },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, module: 'basic_customer_history', description: 'Encuentra fichas, consulta visitas y activa tarjetas de fidelidad.' },
   { id: 'oro', label: 'Cliente de Oro', short: 'Cliente de Oro', icon: Crown, module: 'golden_customer_campaign', description: 'Consulta las participaciones confirmadas y la entrega del premio.' },
@@ -31,6 +34,8 @@ const panelPages = [
   { id: 'comisiones', label: 'Comisiones', short: null, icon: Wallet, module: 'commission_management', description: 'Consulta la comisión generada por cada barbero.' },
   { id: 'promociones', label: 'Promociones', short: null, icon: Megaphone, module: 'promotions', description: 'Gestiona las ofertas, los sorteos y las campañas del sitio.' },
   { id: 'estadisticas', label: 'Estadísticas', short: null, icon: BarChart3, module: 'advanced_analytics', description: 'Evalúa la actividad, la captación y la fidelidad de tus clientes.' },
+  { id: 'mi-actividad', label: 'Mi actividad', short: 'Actividad', icon: BarChart3, module: 'my_checkout_activity', description: 'Consulta los servicios y cobros que registraste.' },
+  { id: 'mis-comisiones', label: 'Mis comisiones', short: 'Comisiones', icon: Wallet, module: 'my_barber_activity', description: 'Consulta tus servicios, comisiones y liquidaciones.' },
   { id: 'configuracion', label: 'Configuración', short: null, icon: Settings, module: 'configuration', description: 'Administra la fidelización y los accesos del equipo.' },
 ] as const;
 
@@ -60,36 +65,6 @@ function PanelNotice({ title, description, loading = false }: { title: string; d
     <h1>{title}</h1>
     {description && <p>{description}</p>}
   </div>;
-}
-
-function SignIn({ onSubmit, busy, message }: {
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  busy: boolean;
-  message: string;
-}) {
-  const [showPassword, setShowPassword] = useState(false);
-  return <>
-    <h1 id="admin-sign-in-title">Panel NATGOLD</h1>
-    <p className="admin-login-intro">Inicia sesión con tu cuenta de equipo.</p>
-    <form className="admin-login-form" onSubmit={onSubmit} aria-labelledby="admin-sign-in-title" aria-busy={busy}>
-      <label htmlFor="admin-email">Correo</label>
-      <input id="admin-email" name="email" type="email" autoComplete="username" required/>
-      <label htmlFor="admin-password">Contraseña</label>
-      <div className="admin-password">
-        <input id="admin-password" name="password" type={showPassword ? 'text' : 'password'}
-          autoComplete="current-password" required/>
-        <button className="admin-password-toggle" type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-          onClick={() => setShowPassword(show => !show)}>
-          {showPassword ? <EyeOff size={19} aria-hidden="true"/> : <Eye size={19} aria-hidden="true"/>}
-        </button>
-      </div>
-      {message && <p className="admin-feedback" role="alert"><CircleAlert size={17} aria-hidden="true"/>{message}</p>}
-      <button className="admin-primary" type="submit" disabled={busy}>
-        {busy ? 'Iniciando sesión…' : 'Iniciar sesión'}
-        {busy ? <LoaderCircle className="admin-spinner" size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
-      </button>
-    </form>
-  </>;
 }
 
 function PromotionsWorkspace({ revision, onChanged, section }: { revision: number; onChanged: () => void; section?: string }) {
@@ -126,17 +101,18 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const [revision, setRevision] = useState(0);
   const [more, setMore] = useState(false);
   const [archive, setArchive] = useState(false);
-  const owner = access?.role === 'superadmin' || access?.role === 'owner';
+  const owner = access?.role === 'superadmin' || access?.role === 'admin' || access?.role === 'owner';
   const superadmin = access?.role === 'superadmin';
+  const admin = superadmin || access?.role === 'admin';
   const advancedSales = canUse(access, 'advanced_sales');
   const receptionAllowed = superadmin;
   const [requestedId, section] = requestedPage.split('/', 2);
-  const pages: Page[] = panelPages.filter(page => canUse(access, page.module)).map(page => {
+  const pages: Page[] = panelPages.filter(page => canUse(access, page.module) && (page.id !== 'cobrar' || !advancedSales)).map(page => {
     if (page.id === 'registrar' && !advancedSales) return { ...page, label: 'Registrar visita', description: 'Registra una atención y el valor pagado en pocos segundos.' };
     if (page.id === 'clientes' && !advancedSales) return { ...page, label: 'Clientes y visitas', description: 'Consulta los registros y el historial de tus clientes.' };
-    if (page.id === 'inicio' && !superadmin) return { ...page, description: 'Visitas registradas e impacto comercial de la página web.' };
+    if (page.id === 'inicio' && !admin) return { ...page, description: 'Visitas registradas e impacto comercial de la página web.' };
     // The advanced workspace keeps its original four mobile shortcuts.
-    if (page.id === 'oro' && superadmin) return { ...page, short: null };
+    if (admin && (page.id === 'oro' || page.id === 'mi-actividad')) return { ...page, short: null };
     return page;
   });
   const current = pages.find(page => page.id === (legacyPages.get(requestedId) ?? requestedId)) ?? pages[0];
@@ -145,14 +121,15 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     ? session.user.user_metadata.display_name.trim() : '';
   const onChanged = () => setRevision(previous => previous + 1);
   const views = {
-    inicio: superadmin ? <ControlDashboard owner={owner} revision={revision}/>
+    inicio: admin ? <ControlDashboard owner={owner} revision={revision}/>
       : <BasicDashboard revision={revision} impactAllowed={canUse(access, 'website_impact')}/>,
     registrar: advancedSales ? <ServiceDesk owner={owner} revision={revision} onChanged={onChanged}/>
       : <BasicVisitForm revision={revision} onChanged={onChanged} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
+    cobrar: <ServiceDesk owner={false} revision={revision} onChanged={onChanged} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
     clientes: advancedSales ? <ClientsPage owner={owner} revision={revision} onChanged={onChanged} createRequest={active === 'clientes' && section === 'nuevo' ? requestedPage : undefined}/>
       : <BasicHistory revision={revision} onChanged={onChanged} canCorrect={owner && canUse(access, 'visit_registration')}
         canRegister={canUse(access, 'visit_registration')} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
-    oro: superadmin ? <GoldCampaignPanel revision={revision} onChanged={onChanged}/>
+    oro: admin ? <GoldCampaignPanel revision={revision} onChanged={onChanged}/>
       : <BasicGoldCampaign revision={revision} onChanged={onChanged} canReward={owner}/>,
     barberos: <TeamBarbers revision={revision} onChanged={onChanged}/>,
     ventas: <SalesOrders owner={owner} revision={revision} onChanged={onChanged} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
@@ -160,7 +137,10 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     comisiones: <CommissionLedger revision={revision} onChanged={onChanged}/>,
     promociones: <PromotionsWorkspace revision={revision} onChanged={onChanged} section={active === 'promociones' ? requestedId === 'campana' ? 'visitanos' : section : undefined}/>,
     estadisticas: <StatisticsPage revision={revision}/>,
-    configuracion: <AdminSettings revision={revision} currentUser={session.user.id} onChanged={onChanged} section={active === 'configuracion' ? section : undefined}
+    'mi-actividad': <EmployeeActivity revision={revision}/>,
+    'mis-comisiones': <EmployeeActivity barber revision={revision}/>,
+    configuracion: <AdminSettings revision={revision} currentUser={session.user.id} developer={superadmin} active={active === 'configuracion'}
+      onChanged={onChanged} section={active === 'configuracion' ? section : undefined}
       archive={receptionAllowed && <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Fichas de recepción anteriores</h2>
         <button type="button" className="ops-button" aria-expanded={archive} onClick={() => setArchive(value => !value)}>{archive ? 'Ocultar' : 'Abrir archivo'}</button>
       </div>{archive && <ReceptionPanel view="metrics"/>}</section>}/>,
@@ -207,7 +187,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
           <div className={`admin-workspace-brand${current ? '' : ' admin-workspace-brand-visible'}`}><PanelBrand/></div>
           {current && <div className="admin-page-title" key={active}>
             {active !== 'inicio' && <span className="admin-page-icon"><current.icon size={31} strokeWidth={1.7} aria-hidden="true"/></span>}
-            <div><h1>{active === 'inicio' ? superadmin ? 'Panel de control' : 'Inicio' : current.label}</h1><p>{current.description}</p></div>
+            <div><h1>{active === 'inicio' && admin ? 'Panel de control' : current.label}</h1><p>{current.description}</p></div>
           </div>}
           <div className="admin-topbar-actions">
             {current && active !== 'registrar' && canUse(access, 'visit_registration') && <a className="admin-quick-sale" href="#registrar" aria-label={advancedSales ? 'Registrar servicio' : 'Registrar visita'}>
@@ -242,12 +222,23 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
 export function ContentPanel() {
   const [session, setSession] = useState<Session | null>();
   const [access, setAccess] = useState<Access | null>(null);
-  const [authAction, setAuthAction] = useState<'login' | 'logout' | null>(null);
+  const [authAction, setAuthAction] = useState<'login' | 'logout' | 'recover' | 'change' | null>(null);
+  const [authView, setAuthView] = useState<'login' | 'recover' | 'recovery-link'>(() =>
+    new URLSearchParams(window.location.search).get('recuperar') === '1' ? 'recovery-link' : 'login');
+  const [recoveryUser, setRecoveryUser] = useState<string | null>(() => window.history.state?.natgoldRecoveryUser ?? null);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => {
+    const { data } = supabase.auth.onAuthStateChange((event, current) => {
+      const callback = new URLSearchParams(window.location.search).get('recuperar') === '1';
+      if (current && callback && (event === 'PASSWORD_RECOVERY' || matchesRecoveryLink(current.access_token))) {
+        setRecoveryUser(current.user.id);
+        window.history.replaceState({ ...window.history.state, natgoldRecoveryUser: current.user.id }, '');
+      }
       if (!current) setAccess(null);
       setSession(current);
     });
@@ -259,9 +250,11 @@ export function ContentPanel() {
     if (!supabase || !userId) return;
     const currentUserId = userId;
     let active = true;
+    let requestId = 0;
     function refresh() {
-      readPanelAccess().then(value => { if (active) setAccess({ ...value, userId: currentUserId }); })
-        .catch(() => { if (active) setAccess({ userId: currentUserId, role: null, modules: {}, failed: true }); });
+      const request = ++requestId;
+      readPanelAccess().then(value => { if (active && request === requestId) setAccess({ ...value, userId: currentUserId }); })
+        .catch(() => { if (active && request === requestId) setAccess({ userId: currentUserId, role: null, modules: {}, failed: true }); });
     }
     refresh();
     // Permissions may change on another device. Remove mounted restricted views
@@ -271,15 +264,27 @@ export function ContentPanel() {
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
   }, [userId]);
 
+  function showAuth(view: 'login' | 'recover', address = email) {
+    if (authView === 'recovery-link') window.history.replaceState(null, '', '/?panel=1');
+    setRecoveryUser(null);
+    setAuthView(view);
+    setEmail(address);
+    setMessage('');
+    setNotice('');
+  }
+
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || authAction) return;
     const form = new FormData(event.currentTarget);
+    const address = String(form.get('email')).trim();
+    setEmail(address);
     setMessage('');
+    setNotice('');
     setAuthAction('login');
     try {
       const { error } = await supabase.auth.signInWithPassword({
-        email: String(form.get('email')).trim(), password: String(form.get('password')),
+        email: address, password: String(form.get('password')),
       });
       if (error?.code === 'email_not_confirmed') {
         setMessage('Confirma tu correo para iniciar sesión.');
@@ -295,13 +300,44 @@ export function ContentPanel() {
     }
   }
 
-  async function logout() {
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!supabase || authAction) return;
+    const address = String(new FormData(event.currentTarget).get('email')).trim();
+    setEmail(address);
+    setMessage('');
+    setNotice('');
+    setAuthAction('recover');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(address, {
+        redirectTo: `${window.location.origin}/?panel=1&recuperar=1`,
+      });
+      if (error?.status === 429) setMessage('Espera unos minutos antes de solicitar otro enlace.');
+      else if (error && error.code !== 'user_not_found' && error.code !== 'email_address_not_authorized') {
+        setMessage('No se pudo enviar la solicitud. Inténtalo de nuevo.');
+      } else setNotice('Si hay una cuenta con ese correo, recibirás un enlace. Revisa también el correo no deseado.');
+    } catch {
+      setMessage('Revisa tu conexión e intenta solicitar el enlace de nuevo.');
+    } finally {
+      setAuthAction(null);
+    }
+  }
+
+  async function closeSession(changed = false) {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    showAuth('login', session?.user.email ?? email);
+    setPasswordChanged(false);
+    if (changed) setNotice('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');
+  }
+
+  async function logout() {
+    if (authAction) return;
     setMessage('');
     setAuthAction('logout');
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) setMessage('No se pudo cerrar sesión. Vuelve a intentarlo.');
+      await closeSession(passwordChanged);
     } catch {
       setMessage('No se pudo cerrar sesión. Vuelve a intentarlo.');
     } finally {
@@ -309,19 +345,62 @@ export function ContentPanel() {
     }
   }
 
-  return <div className="admin-panel">
-    {session ? <AdminWorkspace key={session.user.id} session={session}
-      access={access?.userId === session.user.id ? access : null} logout={() => void logout()}
-      logoutBusy={authAction === 'logout'} message={message}/>
-      : <div className="admin-auth">
-        <header className="admin-auth-header"><PanelBrand/><SiteLink/></header>
-        <main className="admin-auth-main">
-          <div className="admin-auth-card">
-            {!supabase ? <PanelNotice title="Panel NATGOLD" description="Configura Supabase para habilitar el panel."/>
-              : session === undefined ? <PanelNotice title="Abriendo el panel…" loading/>
-              : <SignIn onSubmit={login} busy={authAction === 'login'} message={message}/>}
-          </div>
-        </main>
-      </div>}
-  </div>;
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !session || authAction) return;
+    const form = new FormData(event.currentTarget);
+    const password = String(form.get('new-password'));
+    if (password !== form.get('confirm-password')) { setMessage('Las contraseñas deben coincidir.'); return; }
+    if (password.length < 12) { setMessage('Usa al menos 12 caracteres.'); return; }
+    if (new TextEncoder().encode(password).length > 72) { setMessage('La contraseña es demasiado larga. Acórtala y vuelve a intentar.'); return; }
+    setMessage('');
+    setAuthAction('change');
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error?.code === 'same_password') setMessage('Elige una contraseña distinta de la anterior.');
+      else if (error?.code === 'weak_password') setMessage('Usa una contraseña más segura, con letras, números y símbolos.');
+      else if (error) setMessage('No se pudo actualizar la contraseña. Si tu enlace venció, solicita uno nuevo.');
+      else {
+        setPasswordChanged(true);
+        await closeSession(true).catch(() => setMessage('Tu contraseña se guardó. Vuelve a intentar cerrar sesión.'));
+      }
+    } catch {
+      setMessage('No se pudo confirmar el cambio. Revisa tu conexión y vuelve a intentarlo.');
+    } finally {
+      setAuthAction(null);
+    }
+  }
+
+  const currentAccess = session && access?.userId === session.user.id ? access : null;
+  const temporary = currentAccess?.password_state === 'change_required';
+  const signInAgain = currentAccess?.password_state === 'sign_in_again' || passwordChanged;
+  const recoveryReady = authView === 'recovery-link' && !!session && recoveryUser === session.user.id;
+  if (session && authView === 'login' && !temporary && !signInAgain) {
+    return <div className="admin-panel"><AdminWorkspace key={`${session.user.id}:${currentAccess?.role}:${currentAccess?.barber_id}`} session={session}
+      access={currentAccess} logout={() => void logout()} logoutBusy={authAction === 'logout'} message={message}/></div>;
+  }
+
+  let form;
+  if (!supabase) form = <PanelNotice title="Panel NATGOLD" description="Configura Supabase para habilitar el panel."/>;
+  else if (session === undefined) form = <PanelNotice title="Abriendo el panel…" loading/>;
+  else if ((signInAgain && !recoveryReady) || passwordChanged) form = <>
+    <PanelNotice title="Vuelve a iniciar sesión" description="Usa tu nueva contraseña para entrar al panel."/>
+    <AuthFeedback message={message}/>
+    <button className="admin-auth-link" type="button" disabled={!!authAction} onClick={() => void logout()}>Cerrar sesión</button>
+  </>;
+  else if (recoveryReady || (temporary && authView === 'login')) form = <ChangePassword onSubmit={changePassword}
+    temporary={temporary && !recoveryReady} onLogout={() => void logout()} busy={!!authAction} message={message}/>;
+  else if (authView === 'recovery-link') form = <>
+    <PanelNotice title="El enlace de recuperación no está disponible" description="Solicita un enlace nuevo para cambiar tu contraseña."/>
+    <button className="admin-auth-link" type="button" onClick={() => showAuth('recover')}>Solicitar otro enlace</button>
+  </>;
+  else if (authView === 'recover') form = <RecoverPassword onSubmit={recover} onReturn={() => showAuth('login')} email={email}
+    busy={authAction === 'recover'} message={message} notice={notice}/>;
+  else form = <SignIn onSubmit={login} onRecover={value => showAuth('recover', value)} email={email}
+    busy={authAction === 'login'} message={message} notice={notice}/>;
+
+  return <div className="admin-panel"><div className="admin-auth">
+    <header className="admin-auth-header"><PanelBrand/><SiteLink/></header>
+    <main className="admin-auth-main"><div className="admin-auth-card">{form}</div></main>
+  </div></div>;
 }

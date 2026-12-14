@@ -28,7 +28,8 @@ function session(role) {
   return { access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.test-signature`, refresh_token: 'test-refresh', token_type: 'bearer', expires_in: 3600,
     expires_at: Math.floor(Date.now()/1000)+3600, user: { id, email: `${role}@test.invalid`, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } };
 }
-async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false, historyVisit = visit, confirmationFailure = null } = {}) {
+async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false, historyVisit = visit, confirmationFailure = null,
+  passwordState = 'ready', modules = basicModules } = {}) {
   const context = await browser.newContext({ viewport });
   if (signedIn) await context.addInitScript(value => localStorage.setItem('sb-natgold-test-auth-token', JSON.stringify(value)), session(role));
   const page = await context.newPage();
@@ -41,12 +42,26 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
     const body = request.postDataJSON();
     let data = null;
     if (path === '/auth/v1/token') data = session(role);
-    else if (path === '/auth/v1/user') data = session(role).user;
+    else if (path === '/auth/v1/user') {
+      if (request.method() === 'PUT') { calls.push({ name: 'change_password', body }); passwordState = 'ready'; }
+      data = session(role).user;
+    }
+    else if (path === '/auth/v1/recover') { calls.push({ name: 'recover_password', body, redirect: new URL(request.url()).searchParams.get('redirect_to') }); data = {}; }
     else if (path.startsWith('/auth/')) data = {};
+    else if (path === '/functions/v1/provision-employee') {
+      calls.push({ name: 'provision_employee', body });
+      data = { email: body.email, password: 'temporary-fixture-password' };
+    }
     else if (path.startsWith('/rest/v1/rpc/')) {
       const name = path.split('/').pop(); calls.push({ name, body });
       switch (name) {
-        case 'get_panel_access': data = { role, modules: basicModules }; break;
+        case 'get_panel_access': data = passwordState === 'ready' ? { role, modules, password_state: passwordState }
+          : { role: null, modules: {}, password_state: passwordState }; break;
+        case 'get_panel_team': data = { members: [], barbers: [{ id: 'barber-1', name: 'Barbero de prueba', active: true }] }; break;
+        case 'get_my_barber_activity': data = { name: 'Barbero de prueba', services: 2, generated: 15, pending: 5, paid: 10,
+          line_count: 1, payment_count: 0, lines: [{ id: 'line-1', created_at: visit.created_at, service_name: 'Corte de prueba', commission: 5, status: 'pending' }], payments: [] }; break;
+        case 'get_my_checkout_activity': data = { visits: 1, services: 2, collected: 35,
+          payments: [{ payment_method: 'cash', visits: 1, amount: 35 }] }; break;
         case 'get_basic_catalog': data = { services: [{ id: 0, name: 'Corte de cabello', price: 12 }], payment_methods: ['cash','card'] }; break;
         case 'get_basic_gold_campaign': data = campaign; break;
         case 'record_basic_visit':
@@ -182,8 +197,88 @@ try {
     const { page, context, errors } = await prepare('superadmin', desktop);
     await page.goto('http://127.0.0.1:4179/?panel=1#oro');
     await page.getByText('Historial de participaciones', { exact: true }).waitFor();
-    check(await page.locator('.admin-nav-desktop a').count(),10,'All advanced modules remain in developer navigation');
+    check(await page.locator('.admin-nav-desktop a').count(),11,'Developer navigation includes personal activity');
     check(await page.getByRole('link', { name: 'Comisiones', exact: true }).count() >= 1,true);
+    check(errors,[]); await context.close();
+  }
+  {
+    const { page, context, calls, errors } = await prepare('admin', desktop, { modules: { configuration: true } });
+    await page.goto('http://127.0.0.1:4179/?panel=1#configuracion/usuarios');
+    await page.getByRole('heading', { name: 'Usuarios del panel' }).waitFor();
+    await page.getByLabel('Correo del empleado').fill('equipo@test.invalid');
+    await page.getByRole('combobox', { name: /^Rol/ }).selectOption('barber');
+    await page.getByLabel('Ficha de barbero').selectOption('barber-1');
+    await page.getByRole('button', { name: 'Crear y generar contraseña' }).click();
+    await page.getByLabel('Contraseña temporal', { exact: true }).waitFor();
+    check(calls.find(call => call.name === 'provision_employee').body, { email: 'equipo@test.invalid', role: 'barber', barberId: 'barber-1' });
+    check(await page.getByRole('button', { name: 'Módulos', exact: true }).count(),0);
+    await page.getByRole('button', { name: 'Ocultar contraseña' }).click();
+    check(await page.getByLabel('Contraseña temporal', { exact: true }).count(),0);
+    check(errors,[]); await context.close();
+  }
+  {
+    const { page, context, calls, errors } = await prepare('barber', mobile, { signedIn: false, passwordState: 'change_required', modules: { my_barber_activity: true } });
+    await page.goto('http://127.0.0.1:4179/?panel=1#configuracion');
+    const login = async password => {
+      await page.getByLabel('Correo', { exact: true }).fill('barber@test.invalid');
+      await page.getByLabel('Contraseña', { exact: true }).fill(password);
+      await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
+    };
+    await login('temporary-fixture-password');
+    await page.getByRole('heading', { name: 'Crea tu nueva contraseña' }).waitFor();
+    check(calls.some(call => call.name === 'get_my_barber_activity' || call.name === 'get_panel_team'),false);
+    await page.getByLabel('Nueva contraseña', { exact: true }).fill('new-fixture-password-1');
+    await page.getByLabel('Confirmar contraseña', { exact: true }).fill('different-fixture-password');
+    await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await page.getByText('Las contraseñas deben coincidir.').waitFor();
+    check(calls.some(call => call.name === 'change_password'),false);
+    await page.getByLabel('Confirmar contraseña', { exact: true }).fill('new-fixture-password-1');
+    await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await page.getByText('Contraseña actualizada. Inicia sesión con tu nueva contraseña.').waitFor();
+    await login('new-fixture-password-1');
+    await page.getByRole('heading', { name: 'Mis comisiones' }).waitFor();
+    await page.getByText('Corte de prueba').waitFor();
+    check(calls.find(call => call.name === 'get_my_barber_activity').body.p_barber_id,undefined,'Barber identity is selected by the database');
+    check(await page.locator('.admin-nav-desktop a').allTextContents(),['Mis comisiones']);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+    check(errors,[]); await context.close();
+  }
+  {
+    const origin = 'http://127.0.0.1:4179';
+    const { page, context, calls, errors } = await prepare('owner', desktop, { signedIn: false });
+    await page.goto(`${origin}/?panel=1`);
+    await page.getByLabel('Correo', { exact: true }).fill('owner@test.invalid');
+    await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
+    check(await page.getByLabel('Correo', { exact: true }).inputValue(),'owner@test.invalid');
+    await page.getByRole('button', { name: 'Enviar enlace' }).click();
+    await page.getByText('Si hay una cuenta con ese correo', { exact: false }).waitFor();
+    check(calls.find(call => call.name === 'recover_password').redirect,`${origin}/?panel=1&recuperar=1`);
+    await page.goto(`${origin}/?panel=1&recuperar=1#error_code=otp_expired`);
+    await page.getByRole('heading', { name: 'El enlace de recuperación no está disponible' }).waitFor();
+    const recoverySession = session('owner');
+    const fragment = new URLSearchParams({ type: 'recovery', access_token: recoverySession.access_token,
+      refresh_token: recoverySession.refresh_token, expires_in: '3600', token_type: 'bearer' });
+    await page.goto('about:blank');
+    await page.goto(`${origin}/?panel=1&recuperar=1#${fragment}`);
+    await page.getByRole('heading', { name: 'Crea tu nueva contraseña' }).waitFor();
+    check(new URL(page.url()).hash,'','Supabase removes recovery tokens from the URL');
+    await page.reload();
+    await page.getByRole('heading', { name: 'Crea tu nueva contraseña' }).waitFor();
+    await page.getByLabel('Nueva contraseña', { exact: true }).fill('recovered-fixture-password');
+    await page.getByLabel('Confirmar contraseña', { exact: true }).fill('recovered-fixture-password');
+    await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await page.getByText('Contraseña actualizada. Inicia sesión con tu nueva contraseña.').waitFor();
+    check(new URL(page.url()).search,'?panel=1');
+    check(errors,[]); await context.close();
+  }
+  {
+    const { page, context, calls, errors } = await prepare('reception', mobile, {
+      modules: { ...basicModules, staff_checkout: true, my_checkout_activity: true },
+    });
+    await page.goto('http://127.0.0.1:4179/?panel=1#mi-actividad');
+    await page.getByRole('heading', { name: 'Cobros por método de pago' }).waitFor();
+    check(calls.some(call => call.name === 'get_my_checkout_activity'),true);
+    check(calls.some(call => call.name === 'get_mvp_commission_ledger'),false);
     check(errors,[]); await context.close();
   }
   {
