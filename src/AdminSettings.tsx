@@ -11,7 +11,6 @@ import { getBusinessSettings, saveBusinessSettings } from './panelSettings';
 import type { BusinessSettings } from './panelSettings';
 import { moduleLabels, readPanelModules, savePanelModule } from './panelAccess';
 import type { Module } from './panelAccess';
-import { TeamSettings } from './TeamSettings';
 
 const requestError = (error: unknown, fallback: string, file = 'panel-configuracion.sql') => operationError(error, fallback, file);
 
@@ -187,22 +186,20 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
   </section>;
 }
 
-export function AdminSettings({ revision, currentUser, developer, active, onChanged, archive, section }: {
-  revision: number; currentUser: string; developer: boolean; active: boolean; onChanged: () => void; archive?: ReactNode; section?: string;
+export function AdminSettings({ revision, developer, onChanged, archive, section }: {
+  revision: number; developer: boolean; onChanged: () => void; archive?: ReactNode; section?: string;
 }) {
-  const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['loyalty', 'Fidelización'], ['users', 'Usuarios'], ['modules', 'Módulos']] as const;
+  const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['loyalty', 'Fidelización'], ['modules', 'Módulos']] as const;
   const [tab, setTab] = useState<typeof tabs[number][0]>('business');
-  useEffect(() => {
-    if (section === 'fidelidad') setTab('loyalty');
-    if (section === 'usuarios') setTab('users');
-  }, [section]);
+  useEffect(() => { if (section === 'fidelidad') setTab('loyalty'); }, [section]);
   return <div className="ops ops-stack">
     <div className="ops-actions" aria-label="Áreas de configuración">{tabs.filter(([id]) => id !== 'modules' || developer).map(([id, label]) =>
-      <button className="ops-button" key={id} type="button" aria-pressed={id === tab} onClick={() => setTab(id)}>{label}</button>)}</div>
+      <button className="ops-button" key={id} type="button" aria-pressed={id === tab} onClick={() => setTab(id)}>{label}</button>)}
+      <a className="ops-button" href="#equipo">Usuarios</a>
+    </div>
     {tab === 'business' && <><BusinessForm/>{archive}</>}
     {tab === 'catalog' && <CatalogSettings revision={revision} onChanged={onChanged}/>}
     {tab === 'loyalty' && <><LoyaltySettings/><LoyaltyRewardSettings/></>}
-    {tab === 'users' && active && <TeamSettings currentUser={currentUser} developer={developer} revision={revision}/>}
     {tab === 'modules' && developer && <ModuleSettings onChanged={onChanged}/>}
   </div>;
 }

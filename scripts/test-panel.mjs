@@ -343,7 +343,7 @@ try {
   const employeeMigration = await readFile(new URL('../panel-equipo.sql', import.meta.url), 'utf8');
   await db.exec(employeeMigration);
   await db.exec(employeeMigration);
-  Object.assign(accounts, { admin: uid(501), barber: uid(502), otherBarber: uid(503) });
+  Object.assign(accounts, { admin: uid(501), barber: uid(502), otherBarber: uid(503), newReception: uid(516) });
   const otherProfile = uid(504);
   const firstSession = uid(505);
   const nextSession = uid(506);
@@ -356,6 +356,8 @@ try {
     values($1,$2,'temporary-barber',jsonb_build_object('natgold_employee',jsonb_build_object('role','barber','barber_id',$3::uuid)))`;
   await sql(provision,[accounts.barber,'barber@test.invalid',barber]);
   await sql(provision,[accounts.otherBarber,'otherbarber@test.invalid',otherProfile]);
+  await sql(`insert into auth.users(id,email,encrypted_password,raw_app_meta_data)
+    values($1,'nueva-recepcionista@test.invalid','temporary-reception','{"natgold_employee":{"role":"reception","barber_id":null}}')`,[accounts.newReception]);
   await denied(provision,[uid(508),'duplicate@test.invalid',barber],'23505');
   check((await sql("select id from auth.users where email='duplicate@test.invalid'")).rows.length,0,'Duplicate profile rolls back Auth record');
   await sql("insert into auth.sessions values($1,$2,now()-interval '1 hour'),($3,$4,now())",[firstSession,accounts.admin,developerSession,accounts.superadmin]);
@@ -364,8 +366,15 @@ try {
     const team = await value('select public.get_panel_team() as value');
     check(team.members.find(member => member.id === accounts.admin).password_pending,true);
     check(team.members.find(member => member.id === accounts.barber).barber_id,barber);
+    const receptionist = team.members.find(member => member.id === accounts.newReception);
+    check([receptionist.team_role,receptionist.barber_id,receptionist.password_pending],['reception',null,true],'Reception can be provisioned without a barber profile');
     check(JSON.stringify(team).includes('temporary'),false,'Team listing never returns credentials');
   }, developerSession);
+  await as('newReception', async () => {
+    const access = await value('select public.get_panel_access() as value');
+    check(access.password_state,'change_required');
+    await denied('select public.get_basic_catalog()');
+  });
   await as('admin', async () => {
     const access = await value('select public.get_panel_access() as value');
     check(access.password_state,'change_required'); check(access.role,null);

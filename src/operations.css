@@ -99,6 +99,12 @@
 .ops .ops-check input[type='checkbox'] {
   flex: none; width: 18px; height: 18px; min-height: 18px; padding: 0; margin: 0; accent-color: var(--ops-gold);
 }
+.ops-team-roles legend { margin-bottom: 6px; font-size: 14px; font-weight: 650; }
+.ops-team-roles .ops-button { display: inline-flex; align-items: center; }
+.ops-team-roles .ops-button:has(:checked) { border-color: #79583c; background: var(--ops-hover, #39291e); color: var(--ops-gold); }
+.ops .ops-team-roles input[type='radio'] {
+  width: 16px; height: 16px; min-height: 0; padding: 0; flex: none; accent-color: var(--ops-gold);
+}
 .ops details > summary { padding-block: 6px; color: var(--ops-gold); cursor: pointer; }
 .ops details > :not(summary) { margin-top: 8px; }
 .ops .ops-search { position: relative; display: flex; align-items: center; }

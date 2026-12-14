@@ -209,7 +209,7 @@ export function SalesOrders({ owner, revision, onChanged, quickRange, initialBar
   </div>;
 }
 
-export function TeamBarbers({ revision, onChanged }: { revision: number; onChanged: () => void }) {
+export function TeamBarbers({ revision, onChanged, canManageTeam }: { revision: number; onChanged: () => void; canManageTeam: boolean }) {
   const catalog = useCatalog(revision);
   const [range, setRange] = useState(() => periodRange('month'));
   const [activity, setActivity] = useState<SalesSummary | null>(null);
@@ -250,9 +250,12 @@ export function TeamBarbers({ revision, onChanged }: { revision: number; onChang
     }
   }
   return <div className="ops ops-stack">
-    <div className="ops-card ops-stack"><div className="ops-card-heading"><h2>Rendimiento del equipo</h2>
-      <button className="ops-button" disabled={busy || !catalog.value} type="button" onClick={() => setEditing({ id: crypto.randomUUID() })}>
-        <Plus size={16} aria-hidden="true"/> Nuevo barbero</button></div>
+    <div className="ops-card ops-stack"><div className="ops-card-heading"><h2>Rendimiento de barberos</h2>
+      <div className="ops-actions">
+        {canManageTeam && <a className="ops-button" href="#equipo">Ver equipo y accesos</a>}
+        <button className="ops-button" disabled={busy || !catalog.value} type="button" onClick={() => setEditing({ id: crypto.randomUUID() })}>
+          <Plus size={16} aria-hidden="true"/> Nuevo barbero</button>
+      </div></div>
       <DateFilter range={range} onChange={setRange} disabled={busy}/>
     </div>
     {message && <p className="ops-success" role="status">{message}</p>}

@@ -43,7 +43,7 @@ Valida los datos estructurados y envía el sitemap en Search Console tras public
 
 ## Panel administrativo
 
-La etapa inicial se configura con [ADMIN-BASICO.md](ADMIN-BASICO.md). Aplica `panel-basico.sql` después de las migraciones que se enumeran abajo y, a continuación, `panel-oro-canales.sql` para admitir cualquier canal de llegada en Cliente de Oro desde el panel básico. Añade propietario básico, recepción y permisos por módulo sin eliminar el panel avanzado. Los administradores anteriores de `campaign_owners` conservan acceso completo como superadministradores; asigna las cuentas del cliente desde **Configuración → Usuarios**. La documentación de operación avanzada de esta sección corresponde a ese acceso completo.
+La etapa inicial se configura con [ADMIN-BASICO.md](ADMIN-BASICO.md). Aplica `panel-basico.sql` después de las migraciones que se enumeran abajo y, a continuación, `panel-oro-canales.sql` para admitir cualquier canal de llegada en Cliente de Oro desde el panel básico. Añade propietario básico, recepción y permisos por módulo sin eliminar el panel avanzado. Los administradores anteriores de `campaign_owners` conservan acceso completo como superadministradores; asigna las cuentas del cliente desde **Equipo**. La documentación de operación avanzada de esta sección corresponde a ese acceso completo.
 
 ### Instalación y acceso
 
@@ -68,8 +68,10 @@ values ('UID_DE_RECEPCION') on conflict do nothing;
 
 1. Publica la función de Supabase desde la raíz del proyecto con `supabase functions deploy provision-employee --project-ref TU_PROJECT_REF`. Usa las credenciales de servidor integradas de Edge Functions. En Vercel se usa la clave pública de `.env.example`. [Despliegue de Edge Functions](https://supabase.com/docs/guides/functions/deploy)
 2. En **Authentication → URL Configuration**, establece el dominio de producción como Site URL y agrega `https://TU_DOMINIO/?panel=1&recuperar=1` a Redirect URLs. Para probar en local, registra también la URL con el origen exacto que uses, por ejemplo `http://localhost:5173/?panel=1&recuperar=1`. La plantilla de recuperación usa el enlace estándar `{{ .ConfirmationURL }}`. Mantén habilitado el acceso por correo y configura SMTP para enviar correos a los empleados. [URLs de redirección](https://supabase.com/docs/guides/auth/redirect-urls) · [SMTP de Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp)
-3. En **Configuración → Usuarios → Crear cuenta**, ingresa el correo y elige el rol. Para un barbero, selecciona su ficha de **Barberos**. Comparte la contraseña temporal generada por un canal privado. La contraseña aparece al crear la cuenta. El primer acceso exige elegir una nueva, de al menos 12 caracteres, y volver a iniciar sesión. Si el empleado pierde la clave temporal, puede solicitar un enlace desde **¿Olvidaste tu contraseña?**.
+3. En **Equipo → Agregar empleado**, elige **Recepcionista**, **Barbero** o **Administrador** e ingresa el correo. Si eliges Barbero, vincula su ficha. Comparte la contraseña temporal generada por un canal privado. La contraseña aparece al crear la cuenta. El primer acceso exige elegir una nueva, de al menos 12 caracteres, y volver a iniciar sesión. Si el empleado pierde la clave temporal, puede solicitar un enlace desde **¿Olvidaste tu contraseña?**.
 4. Para una cuenta existente, usa **Asignar a cuenta existente** o **Editar acceso**. El rol y el vínculo de barbero cambian sin restablecer la contraseña actual. **Revocar acceso** retira los permisos del panel y conserva el historial comercial. El superadministrador puede administrar también las cuentas de propietario y los módulos.
+
+**Equipo** reúne en el directorio las cuentas con acceso al panel y las fichas de barberos pendientes de vincular. Puedes buscar por nombre de ficha o correo y filtrar por rol. En **Barberos** se configuran las fichas, los precios y las comisiones.
 
 | Rol | Acceso |
 | --- | --- |

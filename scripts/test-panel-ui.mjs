@@ -35,6 +35,16 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
   const page = await context.newPage();
   const calls = [];
   const errors = [];
+  const team = {
+    members: [
+      { id: 'user-reception', email: 'recepcion@test.invalid', team_role: 'reception', barber_id: null, password_pending: false },
+      { id: 'user-barber', email: 'barbero@test.invalid', team_role: 'barber', barber_id: 'barber-2', password_pending: false },
+    ],
+    barbers: [
+      { id: 'barber-1', name: 'Barbero sin cuenta', active: true },
+      { id: 'barber-2', name: 'Barbero vinculado', active: true },
+    ],
+  };
   let lose = loseFirstResponse;
   page.on('pageerror', error => errors.push(error.message));
   await page.route(`${api}/**`, async route => {
@@ -50,6 +60,7 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
     else if (path.startsWith('/auth/')) data = {};
     else if (path === '/functions/v1/provision-employee') {
       calls.push({ name: 'provision_employee', body });
+      team.members.push({ id: body.email, email: body.email, team_role: body.role, barber_id: body.barberId, password_pending: true });
       data = { email: body.email, password: 'temporary-fixture-password' };
     }
     else if (path.startsWith('/rest/v1/rpc/')) {
@@ -57,7 +68,7 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
       switch (name) {
         case 'get_panel_access': data = passwordState === 'ready' ? { role, modules, password_state: passwordState }
           : { role: null, modules: {}, password_state: passwordState }; break;
-        case 'get_panel_team': data = { members: [], barbers: [{ id: 'barber-1', name: 'Barbero de prueba', active: true }] }; break;
+        case 'get_panel_team': data = team; break;
         case 'get_my_barber_activity': data = { name: 'Barbero de prueba', services: 2, generated: 15, pending: 5, paid: 10,
           line_count: 1, payment_count: 0, lines: [{ id: 'line-1', created_at: visit.created_at, service_name: 'Corte de prueba', commission: 5, status: 'pending' }], payments: [] }; break;
         case 'get_my_checkout_activity': data = { visits: 1, services: 2, collected: 35,
@@ -188,32 +199,64 @@ try {
     check(await page.locator('.admin-nav-desktop a').allTextContents(),['Registrar visita','Clientes y visitas','Cliente de Oro']);
     check(await page.getByRole('button', { name: 'Corregir', exact: true }).count(),0);
     check(calls.some(call => call.name === 'get_basic_impact'),false,'Reception never loads commercial reports');
-    await page.goto('http://127.0.0.1:4179/?panel=1#configuracion');
+    await page.goto('http://127.0.0.1:4179/?panel=1#equipo');
     await page.getByRole('heading', { name: 'Registrar visita', exact: true, level: 2 }).waitFor();
-    check(calls.some(call => call.name === 'get_mvp_team'),false);
+    check(calls.some(call => call.name === 'get_panel_team'),false);
     check(errors,[]); await context.close();
   }
   {
     const { page, context, errors } = await prepare('superadmin', desktop);
     await page.goto('http://127.0.0.1:4179/?panel=1#oro');
     await page.getByText('Historial de participaciones', { exact: true }).waitFor();
-    check(await page.locator('.admin-nav-desktop a').count(),11,'Developer navigation includes personal activity');
+    check(await page.locator('.admin-nav-desktop a').count(),12,'Developer navigation includes the team directory');
     check(await page.getByRole('link', { name: 'Comisiones', exact: true }).count() >= 1,true);
     check(errors,[]); await context.close();
   }
   {
-    const { page, context, calls, errors } = await prepare('admin', desktop, { modules: { configuration: true } });
-    await page.goto('http://127.0.0.1:4179/?panel=1#configuracion/usuarios');
-    await page.getByRole('heading', { name: 'Usuarios del panel' }).waitFor();
-    await page.getByLabel('Correo del empleado').fill('equipo@test.invalid');
-    await page.getByRole('combobox', { name: /^Rol/ }).selectOption('barber');
-    await page.getByLabel('Ficha de barbero').selectOption('barber-1');
+    const { page, context, calls, errors } = await prepare('admin', desktop, { modules: { configuration: true, barber_management: true } });
+    await page.goto('http://127.0.0.1:4179/?panel=1#barberos');
+    await page.getByRole('link', { name: 'Ver equipo y accesos' }).click();
+    await page.getByRole('heading', { name: 'Personal del local' }).waitFor();
+    const directory = page.getByRole('list', { name: 'Directorio del equipo' });
+    await directory.getByText('Barbero vinculado', { exact: true }).waitFor();
+    check(await directory.getByRole('listitem').count(),3,'Linked profiles appear once alongside reception and unlinked barbers');
+    await page.getByRole('combobox', { name: /^Filtrar por rol/ }).selectOption('reception');
+    check(await directory.getByRole('listitem').count(),1);
+    await page.getByRole('button', { name: 'Agregar empleado' }).click();
+    check(await page.getByRole('radio', { name: 'Recepcionista', exact: true }).isChecked(),true);
+    check(await page.getByLabel('Ficha de barbero').count(),0,'Reception requires no barber profile');
+    await page.getByLabel('Correo del empleado').fill('nueva-recepcionista@test.invalid');
     await page.getByRole('button', { name: 'Crear y generar contraseña' }).click();
     await page.getByLabel('Contraseña temporal', { exact: true }).waitFor();
-    check(calls.find(call => call.name === 'provision_employee').body, { email: 'equipo@test.invalid', role: 'barber', barberId: 'barber-1' });
-    check(await page.getByRole('button', { name: 'Módulos', exact: true }).count(),0);
+    check(calls.find(call => call.name === 'provision_employee').body, { email: 'nueva-recepcionista@test.invalid', role: 'reception', barberId: null });
+    const newReceptionist = directory.getByRole('listitem').filter({ hasText: 'nueva-recepcionista@test.invalid' });
+    await newReceptionist.getByText('Recepcionista · Cambio de contraseña pendiente').waitFor();
     await page.getByRole('button', { name: 'Ocultar contraseña' }).click();
     check(await page.getByLabel('Contraseña temporal', { exact: true }).count(),0);
+    await page.getByRole('combobox', { name: /^Filtrar por rol/ }).selectOption('');
+    await page.getByLabel('Buscar por nombre o correo').fill('Barbero sin cuenta');
+    check(await directory.getByRole('listitem').count(),1);
+    await directory.getByRole('button', { name: 'Crear acceso' }).click();
+    await page.getByLabel('Correo del empleado').fill('equipo@test.invalid');
+    check(await page.getByLabel('Ficha de barbero').inputValue(),'barber-1');
+    await page.getByRole('button', { name: 'Crear y generar contraseña' }).click();
+    await page.getByLabel('Contraseña temporal', { exact: true }).waitFor();
+    check(calls.filter(call => call.name === 'provision_employee').at(-1).body, { email: 'equipo@test.invalid', role: 'barber', barberId: 'barber-1' });
+    await page.goto('http://127.0.0.1:4179/?panel=1#configuracion/usuarios');
+    await page.getByRole('heading', { name: 'Personal del local' }).waitFor();
+    await page.goto('http://127.0.0.1:4179/?panel=1#configuracion');
+    await page.getByRole('link', { name: 'Usuarios', exact: true }).waitFor();
+    check(await page.getByRole('button', { name: 'Módulos', exact: true }).count(),0);
+    check(errors,[]); await context.close();
+  }
+  {
+    const { page, context, errors } = await prepare('admin', mobile, { modules: { configuration: true, basic_dashboard: true } });
+    await page.goto('http://127.0.0.1:4179/?panel=1#equipo');
+    await page.getByRole('button', { name: 'Más', exact: true }).click();
+    await page.locator('#admin-secondary').getByRole('link', { name: 'Equipo', exact: true }).click();
+    await page.getByRole('button', { name: 'Agregar empleado' }).click();
+    check(await page.getByRole('radio', { name: 'Recepcionista', exact: true }).isVisible(),true,'Reception also appears in the mobile form');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,'The mobile team page has no overflow');
     check(errors,[]); await context.close();
   }
   {

@@ -19,6 +19,7 @@ import { canUse, readPanelAccess, roleLabels } from './panelAccess';
 import type { Module, PanelAccess } from './panelAccess';
 import { AuthFeedback, ChangePassword, RecoverPassword, SignIn } from './PanelAuth';
 import { EmployeeActivity } from './EmployeeActivity';
+import { TeamSettings } from './TeamSettings';
 import './admin.css';
 
 type Access = PanelAccess & { userId: string; failed?: boolean };
@@ -30,19 +31,21 @@ const panelPages = [
   { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, module: 'advanced_sales', description: 'Consulta servicios cobrados y anulaciones.' },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, module: 'basic_customer_history', description: 'Encuentra fichas, consulta visitas y activa tarjetas de fidelidad.' },
   { id: 'oro', label: 'Cliente de Oro', short: 'Cliente de Oro', icon: Crown, module: 'golden_customer_campaign', description: 'Consulta las participaciones confirmadas y la entrega del premio.' },
-  { id: 'barberos', label: 'Barberos', short: null, icon: UserRound, module: 'barber_management', description: 'Gestiona el equipo y consulta su actividad.' },
+  { id: 'equipo', label: 'Equipo', short: null, icon: Users, module: 'configuration', description: 'Consulta el personal del local y administra sus accesos.' },
+  { id: 'barberos', label: 'Barberos', short: null, icon: UserRound, module: 'barber_management', description: 'Configura fichas, precios y comisiones de los barberos.' },
   { id: 'comisiones', label: 'Comisiones', short: null, icon: Wallet, module: 'commission_management', description: 'Consulta la comisión generada por cada barbero.' },
   { id: 'promociones', label: 'Promociones', short: null, icon: Megaphone, module: 'promotions', description: 'Gestiona las ofertas, los sorteos y las campañas del sitio.' },
   { id: 'estadisticas', label: 'Estadísticas', short: null, icon: BarChart3, module: 'advanced_analytics', description: 'Evalúa la actividad, la captación y la fidelidad de tus clientes.' },
   { id: 'mi-actividad', label: 'Mi actividad', short: 'Actividad', icon: BarChart3, module: 'my_checkout_activity', description: 'Consulta los servicios y cobros que registraste.' },
   { id: 'mis-comisiones', label: 'Mis comisiones', short: 'Comisiones', icon: Wallet, module: 'my_barber_activity', description: 'Consulta tus servicios, comisiones y liquidaciones.' },
-  { id: 'configuracion', label: 'Configuración', short: null, icon: Settings, module: 'configuration', description: 'Administra la fidelización y los accesos del equipo.' },
+  { id: 'configuracion', label: 'Configuración', short: null, icon: Settings, module: 'configuration', description: 'Administra el perfil del negocio, el catálogo y la fidelización.' },
 ] as const;
 
 type PanelPage = typeof panelPages[number]['id'];
 type Page = { id: PanelPage; label: string; short: string | null; icon: typeof House; module: Module; description: string };
 const legacyPages = new Map<string, PanelPage>([
   ['recepcion', 'registrar'], ['metricas', 'estadisticas'], ['contenido', 'promociones'], ['campana', 'promociones'], ['historial', 'ventas'],
+  ['configuracion/usuarios', 'equipo'],
 ]);
 
 function PanelBrand() {
@@ -115,7 +118,8 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     if (admin && (page.id === 'oro' || page.id === 'mi-actividad')) return { ...page, short: null };
     return page;
   });
-  const current = pages.find(page => page.id === (legacyPages.get(requestedId) ?? requestedId)) ?? pages[0];
+  const pageId = legacyPages.get(requestedPage) ?? legacyPages.get(requestedId) ?? requestedId;
+  const current = pages.find(page => page.id === pageId) ?? pages[0];
   const active = current?.id;
   const accountName = typeof session.user.user_metadata?.display_name === 'string'
     ? session.user.user_metadata.display_name.trim() : '';
@@ -131,7 +135,8 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
         canRegister={canUse(access, 'visit_registration')} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
     oro: admin ? <GoldCampaignPanel revision={revision} onChanged={onChanged}/>
       : <BasicGoldCampaign revision={revision} onChanged={onChanged} canReward={owner}/>,
-    barberos: <TeamBarbers revision={revision} onChanged={onChanged}/>,
+    equipo: active === 'equipo' && <TeamSettings currentUser={session.user.id} developer={superadmin} revision={revision}/>,
+    barberos: <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam={admin}/>,
     ventas: <SalesOrders owner={owner} revision={revision} onChanged={onChanged} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
       initialBarber={active === 'ventas' && section?.startsWith('barbero-') ? section.slice(8) : undefined}/>,
     comisiones: <CommissionLedger revision={revision} onChanged={onChanged}/>,
@@ -139,7 +144,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     estadisticas: <StatisticsPage revision={revision}/>,
     'mi-actividad': <EmployeeActivity revision={revision}/>,
     'mis-comisiones': <EmployeeActivity barber revision={revision}/>,
-    configuracion: <AdminSettings revision={revision} currentUser={session.user.id} developer={superadmin} active={active === 'configuracion'}
+    configuracion: <AdminSettings revision={revision} developer={superadmin}
       onChanged={onChanged} section={active === 'configuracion' ? section : undefined}
       archive={receptionAllowed && <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Fichas de recepción anteriores</h2>
         <button type="button" className="ops-button" aria-expanded={archive} onClick={() => setArchive(value => !value)}>{archive ? 'Ocultar' : 'Abrir archivo'}</button>
