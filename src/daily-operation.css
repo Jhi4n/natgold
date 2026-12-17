@@ -1,0 +1,27 @@
+.daily-operation { max-width: 1320px; margin-inline: auto; }
+.daily-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.daily-metrics dt { color: var(--ops-muted); font-size: 14px; }
+.daily-metrics dd { margin: 12px 0 9px; font: 750 clamp(25px,3vw,36px)/1.1 system-ui,sans-serif; color: var(--ops-gold); overflow-wrap: anywhere; }
+.daily-metrics small { display: block; font-size: 12px; line-height: 1.5; }
+.daily-remaining { border-color: #8b6b32; }
+.daily-actions,.daily-date-label { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.daily-note { max-width: 95ch; font-size: 13px; }
+.daily-refresh { align-self: end; }
+.daily-details { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 16px; }
+.daily-recent { list-style: none; padding: 0; }
+.daily-recent li,.daily-payments > div { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--ops-line); }
+.daily-recent li:last-child,.daily-payments > div:last-child { border-bottom: 0; }
+.daily-recent small,.daily-payments small { display: block; margin-top: 4px; }
+.daily-recent li > strong,.daily-payments dd { white-space: nowrap; color: var(--ops-gold); }
+@media(max-width:760px) {
+  .daily-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .daily-details { grid-template-columns: minmax(0,1fr); }
+  .daily-metrics .ops-card { padding: 14px; }
+  .daily-operation .daily-team-table { min-width: 0; display: block; }
+  .daily-team-table thead { display: none; }
+  .daily-team-table tbody { display: block; }
+  .daily-team-table tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid var(--ops-line); }
+  .daily-team-table td { display: grid; gap: 6px; min-width: 0; padding: 10px 3px; border: 0; font-size: 14px; }
+  .daily-team-table td:first-child { grid-column: 1 / -1; font-weight: 700; }
+  .daily-team-table td[data-label]::before { content: attr(data-label); color: var(--ops-muted); font-size: 12px; }
+}

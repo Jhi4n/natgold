@@ -1,4 +1,6 @@
-# Panel básico NATGOLD
+# Panel básico NATGOLD — documentación histórica
+
+**Esta etapa fue reemplazada por el panel administrativo operativo.** La guía actual es [ADMINISTRACION.md](ADMINISTRACION.md). Aplica `panel-administracion.sql` después de las migraciones anteriores para convertir las cuentas de propietario básico en administrador y activar el nuevo Inicio diario. Los pasos siguientes documentan la etapa anterior y sus datos históricos.
 
 Esta etapa usa el mismo proyecto React, Supabase Auth y las tablas comerciales del panel avanzado. No requiere otra base de datos. Aplica [panel-basico.sql](panel-basico.sql) **después de `panel-reportes.sql`** y luego [panel-oro-canales.sql](panel-oro-canales.sql), que habilita participaciones desde cualquier canal en el panel básico.
 

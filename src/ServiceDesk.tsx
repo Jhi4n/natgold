@@ -253,7 +253,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
   const now = Date.now();
   const resolved = lines.map(line => resolveLine(line, services, barbers, offers, now));
   const focused = resolved.find(row => row.line.id === focusId) ?? resolved[0];
-  const canMarkGold = campaignAllowed && !!client && channel === 'web' && goldActive;
+  const canMarkGold = campaignAllowed && !!client && goldActive && resolved.some(row => (row.amount ?? 0)>0);
   const complete = resolved.every(row => row.service && row.barber && row.amount != null &&
     Number.isFinite(row.amount) && row.amount >= 0 && row.amount <= maxServiceAmount && row.amount === cents(row.amount) / 100 &&
     (!row.line.promotionId || row.promotion));
@@ -474,8 +474,8 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
   </div>;
 }
 
-export function ClientsPage({ owner = false, revision, onChanged, createRequest }: {
-  owner?: boolean; revision: number; onChanged: () => void; createRequest?: string;
+export function ClientsPage({ owner = false, revision, onChanged, createRequest, loyaltyEnabled = true }: {
+  owner?: boolean; revision: number; onChanged: () => void; createRequest?: string; loyaltyEnabled?: boolean;
 }) {
   const [selected, setSelected] = useState<Client | null>(null);
   const [editing, setEditing] = useState<'new' | 'edit' | null>(() => createRequest ? 'new' : null);
@@ -495,9 +495,10 @@ export function ClientsPage({ owner = false, revision, onChanged, createRequest 
     setMetricsError('');
     if (owner) listClientMetrics().then(data => { if (current) setMetrics(data); })
       .catch(error => { if (current) setMetricsError(operationError(error, 'No se pudieron cargar los indicadores de clientes.', 'panel-configuracion.sql')); });
-    readLoyaltyProgram().then(program => { if (current) setBenefits(program?.benefits ?? null); }).catch(() => {});
+    if (loyaltyEnabled) readLoyaltyProgram().then(program => { if (current) setBenefits(program?.benefits ?? null); }).catch(() => {});
+    else setBenefits(null);
     return () => { current = false; };
-  }, [owner, revision]);
+  }, [owner, revision, loyaltyEnabled]);
 
   useEffect(() => {
     let current = true;
@@ -538,8 +539,8 @@ export function ClientsPage({ owner = false, revision, onChanged, createRequest 
           {selected.interest && <div><dt>Intereses</dt><dd>{selected.interest}</dd></div>}
         </dl>
       </section>
-      <LoyaltyRewardsForClient key={`rewards-${selected.id}`} clientId={selected.id} revision={revision} onRedeemed={onChanged}/>
-      <LoyaltyActivation key={selected.id} clientId={selected.id}/>
+      {loyaltyEnabled && <><LoyaltyRewardsForClient key={`rewards-${selected.id}`} clientId={selected.id} revision={revision} onRedeemed={onChanged}/>
+        <LoyaltyActivation key={selected.id} clientId={selected.id}/></>}
       <section className="ops-card ops-stack"><h2>Visitas e historial</h2>
         {error ? <p className="ops-error" role="alert">{error}</p> : !history ? <p className="ops-muted" role="status">Cargando historial…</p> : <>
           <dl className="ops-detail-grid">

@@ -1,6 +1,7 @@
 import { supabase } from './content';
 
 export const moduleLabels = {
+  daily_operation: 'Inicio: operación diaria',
   basic_dashboard: 'Inicio básico', visit_registration: 'Registro de visitas',
   basic_customer_history: 'Clientes e historial', website_impact: 'Impacto de la página web',
   golden_customer_campaign: 'Cliente de Oro', barber_management: 'Barberos',
@@ -22,14 +23,18 @@ export const roleLabels: Record<PanelRole, string> = {
   admin: 'Administrador', barber: 'Barbero', reception: 'Recepcionista', superadmin: 'Superadministrador', owner: 'Propietario',
 };
 const receptionModules: Module[] = ['visit_registration', 'basic_customer_history', 'golden_customer_campaign', 'staff_checkout', 'my_checkout_activity'];
+const adminModules: Module[] = ['daily_operation', 'visit_registration', 'advanced_sales', 'basic_customer_history',
+  'barber_management', 'commission_management', 'configuration', 'golden_customer_campaign', 'my_checkout_activity', 'staff_checkout'];
 
 export function canUse(access: PanelAccess | null, module: Module) {
   if (!access?.role) return false;
+  if (access.role === 'owner') return false;
+  if (module === 'daily_operation') return ['admin', 'superadmin'].includes(access.role) && (access.modules[module] ?? access.role === 'superadmin');
+  if (access.role === 'admin' && !adminModules.includes(module)) return false;
   if (access.role === 'barber') return module === 'my_barber_activity' && access.modules[module] === true;
   if (module === 'my_barber_activity') return false;
   if (access.role === 'superadmin') return access.modules[module] ?? true;
   if (access.role === 'reception' && !receptionModules.includes(module)) return false;
-  if (access.role === 'owner' && ['configuration', 'staff_checkout', 'my_checkout_activity'].includes(module)) return false;
   return access.modules[module] === true;
 }
 

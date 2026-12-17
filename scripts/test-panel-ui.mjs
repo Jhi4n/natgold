@@ -8,7 +8,7 @@ import { createServer } from 'vite';
 // actual RPC authorization are verified separately by test-panel.mjs.
 const api = 'https://natgold-test.supabase.co';
 const server = await createServer({
-  mode: 'test', cacheDir: '.test-artifacts/vite-cache', server: { host: '127.0.0.1', port: 4179, strictPort: true },
+  mode: 'test', cacheDir: '.test-artifacts/vite-cache', server: { host: '127.0.0.1', port: 4179, strictPort: true, watch: { ignored: ['**/.test-artifacts/**'] } },
   define: { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(api), 'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('test-public-key') },
 });
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
@@ -16,7 +16,9 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
 let browser;
 let checks = 0;
 const check = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++; };
-const basicModules = { basic_dashboard: true, visit_registration: true, basic_customer_history: true, website_impact: true, golden_customer_campaign: true };
+const basicModules = { visit_registration: true, basic_customer_history: true, golden_customer_campaign: true, staff_checkout: true, my_checkout_activity: true };
+const operationModules = { daily_operation: true, visit_registration: true, advanced_sales: true, basic_customer_history: true,
+  barber_management: true, commission_management: true, configuration: true, golden_customer_campaign: true };
 const visit = { id: 'visit-1', client_id: null, client_name: null, phone: null, created_at: new Date().toISOString(),
   service_name: 'Corte de cabello', amount: 12, channel: 'unknown', payment_method: 'cash', visit_type: 'new', editable: true,
   updated_at: new Date().toISOString(), gold_eligible: false, service_id: 0 };
@@ -29,7 +31,7 @@ function session(role) {
     expires_at: Math.floor(Date.now()/1000)+3600, user: { id, email: `${role}@test.invalid`, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } };
 }
 async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false, historyVisit = visit, confirmationFailure = null,
-  passwordState = 'ready', modules = basicModules } = {}) {
+  passwordState = 'ready', modules = role==='admin' || role==='superadmin' ? operationModules : basicModules } = {}) {
   const context = await browser.newContext({ viewport });
   if (signedIn) await context.addInitScript(value => localStorage.setItem('sb-natgold-test-auth-token', JSON.stringify(value)), session(role));
   const page = await context.newPage();
@@ -69,6 +71,22 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
         case 'get_panel_access': data = passwordState === 'ready' ? { role, modules, password_state: passwordState }
           : { role: null, modules: {}, password_state: passwordState }; break;
         case 'get_panel_team': data = team; break;
+        case 'get_daily_operation': data = { day: body.p_day, revenue: 100, commissions: 40, after_commissions: 60,
+          services: 5, visits: 4, identified_clients: 3, unassigned_services: 0, paid_to_team: 30, pending_commissions: 25,
+          by_barber: [{ id: 'barber-1', name: 'Barbero de prueba', services: 5, revenue: 100, commissions: 40 }],
+          by_payment: [{ payment_method: 'cash', visits: 2, amount: 60 }, { payment_method: 'card', visits: 2, amount: 40 }],
+          recent_orders: [{ id: 'order-1', created_at: visit.created_at, client_name: 'Cliente del día', services: 'Corte de cabello', payment_method: 'cash', amount: 20 }] }; break;
+        case 'get_mvp_checkout_catalog': data = { services: [{ id: 0, name: 'Corte de cabello', slug: 'corte', active: true, price: 20, duration_minutes: 35 }],
+          barbers: [{ id: 'barber-1', name: 'Barbero de prueba', active: true, commission_percent: role==='reception' ? null : 40, service_prices: {}, photo_url: null }],
+          payment_methods: ['cash','card'] }; break;
+        case 'search_mvp_clients': data = [{ id:'client-1',name:'Cliente de prueba',phone:null,contact_opt_in:null,
+          acquisition_channel:'unknown',age:null,interest:null,created_at:visit.created_at,updated_at:visit.updated_at }]; break;
+        case 'get_mvp_client_history': data = { visits:1,last_visit:visit.created_at,total_spent:20,usual_barber:'Barbero de prueba',services:[] }; break;
+        case 'get_mvp_client_metrics': data = { registered:1,new_this_month:1,returning:0,web_clients:0 }; break;
+        case 'get_mvp_dashboard': data = { by_barber: [] }; break;
+        case 'record_mvp_order':
+          if (lose) { lose=false; await route.abort('failed'); return; }
+          data = { id: body.p_id, amount: 20, lines: [] }; break;
         case 'get_my_barber_activity': data = { name: 'Barbero de prueba', services: 2, generated: 15, pending: 5, paid: 10,
           line_count: 1, payment_count: 0, lines: [{ id: 'line-1', created_at: visit.created_at, service_name: 'Corte de prueba', commission: 5, status: 'pending' }], payments: [] }; break;
         case 'get_my_checkout_activity': data = { visits: 1, services: 2, collected: 35,
@@ -108,65 +126,58 @@ try {
   await mkdir('.test-artifacts', { recursive: true });
   const desktop = { width: 1440, height: 1000 }; const mobile = { width: 390, height: 844 };
   {
-    const { page, context, calls, errors } = await prepare('owner', desktop, { signedIn: false });
+    const { page, context, calls, errors } = await prepare('admin', desktop, { signedIn: false });
     await page.goto('http://127.0.0.1:4179/?panel=1');
-    await page.getByLabel('Correo', { exact: true }).fill('owner@test.invalid');
+    await page.getByLabel('Correo', { exact: true }).fill('admin@test.invalid');
     await page.getByLabel('Contraseña', { exact: true }).fill('test-only-password');
     await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
-    await page.getByRole('heading', { name: 'Actividad de NATGOLD' }).waitFor();
-    check(await page.locator('.admin-nav-desktop a').allTextContents(), ['Inicio','Registrar visita','Clientes y visitas','Cliente de Oro']);
-    await page.getByText('Ingresos asociados a la web', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Últimos 7 días', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('button[aria-pressed="true"]')?.textContent === 'Últimos 7 días');
-    await page.waitForTimeout(100);
-    const impact = calls.filter(call => call.name === 'get_basic_impact').at(-1);
-    check((Date.parse(impact.body.p_to)-Date.parse(impact.body.p_from))/86400000,6,'Seven inclusive calendar days');
-    await page.screenshot({ path: '.test-artifacts/owner-desktop.png', fullPage: true });
-    await page.goto('http://127.0.0.1:4179/?panel=1#comisiones');
-    await page.getByRole('heading', { name: 'Actividad de NATGOLD' }).waitFor();
-    check(calls.some(call => call.name === 'get_mvp_commission_ledger'),false,'Restricted direct URL never mounts advanced view');
+    await page.getByRole('heading', { name: 'Operación del día' }).waitFor();
+    await page.getByText('Restante antes de otros gastos', { exact: true }).waitFor();
+    check(await page.locator('.admin-nav-desktop a').allTextContents(), ['Inicio','Registrar servicio','Ventas','Clientes','Equipo','Comisiones y pagos','Configuración']);
+    check(await page.locator('.control-chart,.basic-chart,canvas').count(),0,'Daily home has no charts');
+    check(calls.some(call=>call.name==='get_basic_impact' || call.name==='get_panel_dashboard'),false);
+    const today=await page.getByLabel('Fecha de operación').inputValue();
+    const yesterday=new Date(today+'T00:00:00Z'); yesterday.setUTCDate(yesterday.getUTCDate()-1);
+    const day=yesterday.toISOString().slice(0,10);
+    await page.getByLabel('Fecha de operación').fill(day);
+    await page.waitForResponse(response=>response.url().endsWith('/rpc/get_daily_operation') && response.request().postDataJSON().p_day===day);
+    check(calls.filter(call=>call.name==='get_daily_operation').at(-1).body.p_day,day,'Single-day date selection reaches the server');
+    await page.screenshot({ path: '.test-artifacts/admin-daily-desktop.png', fullPage: true });
+    await page.goto('http://127.0.0.1:4179/?panel=1#estadisticas');
+    await page.getByRole('heading', { name: 'Operación del día' }).waitFor();
+    check(calls.some(call=>call.name==='get_panel_dashboard'),false,'Advanced analytics stay out of the administrator workspace');
     check(errors,[]); await context.close();
   }
   {
-    const { page, context, calls, errors } = await prepare('owner', mobile, { loseFirstResponse: true });
-    await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
-    await page.getByRole('heading', { name: 'Registrar visita', exact: true, level: 2 }).waitFor();
-    await page.getByLabel('Servicio realizado').selectOption('0');
-    await page.getByLabel('Valor efectivamente pagado ($)').fill('12');
-    await page.getByLabel('Método de pago').selectOption('cash');
-    await page.getByRole('button', { name: 'Guardar visita y pago' }).click();
-    await page.getByRole('button', { name: 'Reintentar registro' }).waitFor();
-    await page.getByRole('button', { name: 'Reintentar registro' }).click();
-    await page.getByText('Visita registrada · Corte de cabello').waitFor();
-    const records = calls.filter(call => call.name === 'record_basic_visit');
-    check(records.length,2); check(records[0].body,records[1].body,'Lost-response retry preserves exact ID and payload');
-    check(records[0].body.p_name,null); check(records[0].body.p_phone,null);
-    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,'Mobile has no page overflow');
-    await page.screenshot({ path: '.test-artifacts/register-mobile.png', fullPage: true });
-    await page.locator('.admin-nav-mobile a[href="#clientes"]').click();
-    await page.getByText('1 visitas encontradas').waitFor();
-    check(await page.getByRole('button', { name: 'Corregir', exact: true }).count(),1,'Owner may correct');
-    await page.screenshot({ path: '.test-artifacts/history-mobile.png', fullPage: true });
+    const { page, context, errors } = await prepare('admin', mobile);
+    await page.goto('http://127.0.0.1:4179/?panel=1');
+    await page.getByRole('heading', { name: 'Rendimiento por barbero' }).waitFor();
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Daily overview fits mobile');
+    await page.screenshot({ path: '.test-artifacts/admin-daily-mobile.png', fullPage: true });
     check(errors,[]); await context.close();
   }
   {
-    const { page, context, calls, errors } = await prepare('owner', mobile, { loseFirstResponse: true });
+    const { page, context, calls, errors } = await prepare('reception', mobile, { loseFirstResponse: true });
     await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
-    await page.getByRole('heading', { name: 'Registrar visita', exact: true, level: 2 }).waitFor();
-    await page.getByLabel('Servicio realizado').selectOption('0');
-    await page.getByLabel('Valor efectivamente pagado ($)').fill('12');
-    await page.getByLabel('Método de pago').selectOption('cash');
-    await page.getByLabel('Canal de llegada').selectOption('instagram');
-    await page.getByRole('checkbox', { name: 'Confirmo que cumple las condiciones de Cliente de Oro' }).check();
-    await page.getByLabel('Nombre (opcional)', { exact: true }).fill('Participante de prueba');
-    await page.getByRole('button', { name: 'Guardar visita y pago' }).click();
-    await page.getByRole('button', { name: 'Reintentar registro' }).waitFor();
-    await page.getByRole('button', { name: 'Reintentar registro' }).click();
-    await page.getByText('Visita registrada · Corte de cabello').waitFor();
-    const records = calls.filter(call => call.name === 'record_basic_visit');
-    check(records.length,2); check(records[0].body,records[1].body,'Campaign retries preserve identity when fields are disabled');
-    check(records[0].body.p_gold,true); check(records[0].body.p_name,'Participante de prueba');
-    check(records[0].body.p_channel,'instagram','Campaign registration retains a non-web arrival channel');
+    await page.getByRole('group',{name:'Servicios activos'}).getByRole('button',{name:/Corte de cabello/}).click();
+    await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
+    await page.getByRole('alert').waitFor();
+    await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
+    await page.getByText('Venta registrada ·', { exact:false }).waitFor();
+    const records=calls.filter(call=>call.name==='record_mvp_order');
+    check(records.length,2); check(records[0].body,records[1].body,'Checkout retry preserves its ID and service lines');
+    check(records[0].body.p_lines[0].barber_id,'barber-1','Every new service has a responsible barber');
+    check(calls.some(call=>call.name==='record_basic_visit'),false,'Retired visit form is never used');
+    check(await page.getByText('Comisión estimada',{exact:true}).count(),0,'Reception cannot see commission amounts');
+    check(errors,[]); await context.close();
+  }
+  {
+    const { page,context,calls,errors }=await prepare('admin',desktop);
+    await page.goto('http://127.0.0.1:4179/?panel=1#clientes');
+    await page.getByRole('button',{name:'Cliente de prueba',exact:true}).click();
+    await page.getByRole('heading',{name:'Visitas e historial',exact:true}).waitFor();
+    check(await page.getByRole('button',{name:'Generar acceso',exact:true}).count(),0,'Client administration omits advanced loyalty tools');
+    check(calls.some(call=>call.name==='get_mvp_client_rewards' || call.name==='issue_mvp_loyalty_code'),false);
     check(errors,[]); await context.close();
   }
   for (const channel of ['instagram','unknown']) {
@@ -181,14 +192,14 @@ try {
     check(errors,[]); await context.close();
   }
   {
-    const { page, context, errors } = await prepare('owner', desktop, {
+    const { page, context, errors } = await prepare('reception', desktop, {
       historyVisit: { ...visit, client_id: 'client-1', client_name: 'Giancarlo', channel: 'instagram' },
       confirmationFailure: 'GOLD_CAMPAIGN_NOT_PUBLISHED',
     });
     await page.goto('http://127.0.0.1:4179/?panel=1#clientes');
     await page.getByRole('button', { name: 'Validar Cliente de Oro', exact: true }).click();
     await page.getByRole('button', { name: 'Confirmar participación', exact: true }).click();
-    await page.getByText('La campaña todavía no está publicada. El desarrollador debe activarla desde Cliente de Oro.', { exact: false }).waitFor();
+    await page.getByText('La campaña todavía no está publicada. Un administrador debe activarla desde Configuración → Cliente de Oro.', { exact: false }).waitFor();
     check(await page.getByRole('alert').count(),1,'The actual campaign failure is explained');
     check(errors,[]); await context.close();
   }
@@ -196,12 +207,15 @@ try {
     const { page, context, calls, errors } = await prepare('reception', mobile);
     await page.goto('http://127.0.0.1:4179/?panel=1#clientes');
     await page.getByText('1 visitas encontradas').waitFor();
-    check(await page.locator('.admin-nav-desktop a').allTextContents(),['Registrar visita','Clientes y visitas','Cliente de Oro']);
+    check(await page.locator('.admin-nav-desktop a').allTextContents(),['Registrar servicio','Clientes','Cliente de Oro','Mi actividad']);
     check(await page.getByRole('button', { name: 'Corregir', exact: true }).count(),0);
-    check(calls.some(call => call.name === 'get_basic_impact'),false,'Reception never loads commercial reports');
+    check(calls.some(call => call.name === 'get_basic_impact' || call.name==='get_daily_operation'),false,'Reception never loads the private daily report');
     await page.goto('http://127.0.0.1:4179/?panel=1#equipo');
-    await page.getByRole('heading', { name: 'Registrar visita', exact: true, level: 2 }).waitFor();
+    await page.getByRole('group',{name:'Servicios activos'}).waitFor();
     check(calls.some(call => call.name === 'get_panel_team'),false);
+    await page.goto('http://127.0.0.1:4179/?panel=1#inicio');
+    await page.getByRole('group',{name:'Servicios activos'}).waitFor();
+    check(calls.some(call=>call.name==='get_daily_operation'),false,'A direct home URL never loads the private report for reception');
     check(errors,[]); await context.close();
   }
   {
@@ -209,7 +223,9 @@ try {
     await page.goto('http://127.0.0.1:4179/?panel=1#oro');
     await page.getByText('Historial de participaciones', { exact: true }).waitFor();
     check(await page.locator('.admin-nav-desktop a').count(),12,'Developer navigation includes the team directory');
-    check(await page.getByRole('link', { name: 'Comisiones', exact: true }).count() >= 1,true);
+    check(await page.getByRole('link', { name: 'Comisiones y pagos', exact: true }).count() >= 1,true);
+    await page.goto('http://127.0.0.1:4179/?panel=1#inicio');
+    await page.getByRole('heading',{name:'Operación del día'}).waitFor();
     check(errors,[]); await context.close();
   }
   {
@@ -247,6 +263,7 @@ try {
     await page.goto('http://127.0.0.1:4179/?panel=1#configuracion');
     await page.getByRole('link', { name: 'Usuarios', exact: true }).waitFor();
     check(await page.getByRole('button', { name: 'Módulos', exact: true }).count(),0);
+    check(await page.getByRole('button', { name: 'Fidelización', exact: true }).count(),0);
     check(errors,[]); await context.close();
   }
   {

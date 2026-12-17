@@ -43,13 +43,13 @@ Valida los datos estructurados y envía el sitemap en Search Console tras public
 
 ## Panel administrativo
 
-La etapa inicial se configura con [ADMIN-BASICO.md](ADMIN-BASICO.md). Aplica `panel-basico.sql` después de las migraciones que se enumeran abajo y, a continuación, `panel-oro-canales.sql` para admitir cualquier canal de llegada en Cliente de Oro desde el panel básico. Añade propietario básico, recepción y permisos por módulo sin eliminar el panel avanzado. Los administradores anteriores de `campaign_owners` conservan acceso completo como superadministradores; asigna las cuentas del cliente desde **Equipo**. La documentación de operación avanzada de esta sección corresponde a ese acceso completo.
+La etapa actual se configura con [ADMINISTRACION.md](ADMINISTRACION.md): un panel operativo para el **Administrador** del local y el **Superadministrador** desarrollador. Incluye Inicio diario sin gráficos, clientes, servicios, ventas, equipo, comisiones automáticas y registro de pagos. El panel básico fue retirado de la navegación; sus datos se conservan. Aplica `panel-administracion.sql` como última migración, después de `panel-equipo.sql`.
 
 ### Instalación y acceso
 
 1. En un Supabase nuevo, abre **SQL Editor** y ejecuta `content.sql`, `visit.sql`, `reception.sql`, `mvp.sql`, `fidelidad.sql` y `cliente-oro.sql`, en ese orden. Si ya utilizas el panel anterior, empieza en el siguiente paso.
 2. Aplica [panel-operaciones.sql](panel-operaciones.sql), [panel-configuracion.sql](panel-configuracion.sql), [panel-fidelidad.sql](panel-fidelidad.sql), [panel-campanas.sql](panel-campanas.sql) y [panel-reportes.sql](panel-reportes.sql), en ese orden. Las ventas anteriores conservan sus importes y comisiones y aparecen como ventas de un servicio. Las fichas del primer registro de recepción quedan en su archivo histórico.
-3. Aplica `panel-basico.sql`, `panel-oro-canales.sql` y [panel-equipo.sql](panel-equipo.sql), en ese orden. Crea la primera cuenta en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
+3. Aplica `panel-basico.sql`, `panel-oro-canales.sql`, [panel-equipo.sql](panel-equipo.sql) y [panel-administracion.sql](panel-administracion.sql), en ese orden. La última migra el antiguo propietario básico al rol Administrador. Crea la primera cuenta de desarrollador en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
 4. Copia [.env.example](.env.example) a `.env.local` y completa los valores. En Vercel usa las mismas variables con la clave **pública**. Ejecuta `npm install` y `npm run dev` para probar `/?panel=1`. Publica el código después de aplicar las migraciones.
 5. Completa los precios reales y activa los pagos disponibles en **Configuración → Catálogo y pagos**. Agrega o actualiza a los barberos con su comisión y, si aplica, sus precios particulares. El catálogo operativo se instala con los nombres de servicios existentes. El administrador fija sus precios antes de que recepción los pueda cobrar.
 6. Revisa los datos públicos del local en **Configuración → Negocio**. Completa en **Fidelización** el enlace de reseñas, los beneficios y las reglas de sellos cuando estén aprobadas.
@@ -58,7 +58,11 @@ Para asignar los permisos en **SQL Editor**, ejecuta la sentencia que correspond
 
 ```sql
 insert into public.campaign_owners (user_id)
-values ('UID_DEL_PROPIETARIO') on conflict do nothing;
+values ('UID_DEL_DESARROLLADOR') on conflict do nothing;
+
+insert into public.panel_members (user_id, role)
+values ('UID_DEL_ADMINISTRADOR_DEL_LOCAL', 'admin')
+on conflict (user_id) do update set role = excluded.role, barber_id = null;
 
 insert into public.reception_staff (user_id)
 values ('UID_DE_RECEPCION') on conflict do nothing;
@@ -75,11 +79,11 @@ values ('UID_DE_RECEPCION') on conflict do nothing;
 
 | Rol | Acceso |
 | --- | --- |
-| Administrador | Equipo, operación, configuración comercial, reportes generales y actividad de sus propios cobros. |
+| Administrador | Inicio diario, clientes, ventas, equipo, comisiones, registro de pagos y configuración comercial. |
 | Barbero | Servicios, comisiones y liquidaciones de la ficha vinculada a su cuenta. |
-| Recepcionista | Registro de visitas, clientes, Cliente de Oro, cobro con barbero y resumen de sus propios cobros. |
+| Recepcionista | Registro de servicios con barbero, clientes, Cliente de Oro y resumen de sus propios cobros. |
 
-Recepción usa **Cobrar con barbero** cuando el servicio debe generar una comisión. **Registrar visita** conserva el registro rápido. En el panel del barbero, las comisiones se agrupan por fecha del servicio y las liquidaciones por fecha de pago, en hora de Guayaquil. El resumen de recepción muestra los cobros a clientes registrados por esa cuenta.
+Recepción usa **Registrar servicio** para asignar al barbero y generar la comisión automáticamente. El antiguo registro rápido no aparece en el panel. En el panel del barbero, las comisiones se agrupan por fecha del servicio y las liquidaciones por fecha de pago, en hora de Guayaquil. El resumen de recepción muestra sus propios cobros; el Inicio general queda reservado a administrador y superadministrador.
 
 Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en la instancia de destino. `npm test` verifica los permisos y el aislamiento de datos en PostgreSQL local. `npm run test:ui` usa respuestas simuladas para probar los flujos de navegador.
 
@@ -89,8 +93,8 @@ Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en l
 - **Ventas** permite buscar por cliente, celular o servicio, y filtrar por fecha, barbero, servicio y pago. El administrador puede exportar el resultado a CSV y anular una venta indicando el motivo. La anulación conserva el registro y ajusta los indicadores, visitas y comisiones pendientes.
 - **Clientes** muestra consentimiento, fecha de alta, canal de adquisición, visitas, gasto, frecuencia y barberos que atendieron al cliente. La ficha requiere nombre o celular. La normalización y el índice único del celular ayudan a prevenir duplicados.
 - **Barberos** permite controlar el estado activo, precios por servicio, fotografía, porcentaje fijo y actividad por período. **Comisiones** conserva la tasa de cada servicio, muestra importes generados, pagados y pendientes y registra liquidaciones manuales. Una comisión ya liquidada queda vinculada a su pago aunque se anule la venta.
-- **Inicio** muestra ingresos del día y del mes, actividad del período, servicios, clientes, comisiones, comparaciones, últimas ventas, QR y Cliente de Oro. Las observaciones usan reglas y datos suficientes. Los períodos se calculan en hora de Guayaquil.
-- **Estadísticas** agrupa ingresos, demanda por día y hora, rendimiento del equipo y captación. La sección **Segmentos y promociones** conserva los desgloses de edad, interés, permisos de contacto y promociones utilizadas. Un cliente nuevo completó su primera venta válida en el período. Un cliente recurrente tenía una venta válida anterior. Los informes digitales separan vistas y clics de ventas confirmadas. El avance de recuperación considera ingresos de clientes cuyo canal registrado es web, menos sus comisiones. El descuento ya forma parte del importe cobrado. Los premios se contabilizan como entregas o canjes y los demás gastos quedan fuera del cálculo.
+- **Inicio** muestra ingresos del día, comisiones generadas, restante antes de otros gastos, servicios, pagos al equipo y pendientes acumulados. Incluye tablas de rendimiento por barbero, últimos cobros y medios de pago. No usa gráficos. Las fechas se calculan en hora de Guayaquil.
+- **Estadísticas**, disponible para el desarrollador, conserva los análisis extensos anteriores. El administrador del local utiliza el resumen diario de Inicio.
 - **Promociones** reúne las publicaciones de videos, ofertas y sorteos, Cliente de Oro y Asesoría Visítanos. El propietario revisa y publica las campañas.
 
 ### Fidelidad, QR e impacto digital

@@ -187,7 +187,7 @@ export function GoldCampaignPanel({ revision: activity = 0, onChanged }: { revis
           <label className="ops-field">Meta de clientes<input name="target" type="number" min={1} max={2147483647} required defaultValue={settings.target ?? 100}/></label>
           <label className="ops-field">Premio<input name="prize" maxLength={160} required defaultValue={settings.prize ?? ''}/></label>
           <label className="ops-field">Condiciones<textarea name="terms" rows={5} maxLength={1600} required defaultValue={settings.terms ?? ''}/></label>
-          <p>Cada cliente participa una vez por campaña. Recepción confirma las visitas que cumplen las condiciones. En el panel básico se admite cualquier canal de llegada. La participación que completa la meta determina quién gana.</p>
+          <p>Cada cliente participa una vez por campaña. Recepción confirma los servicios pagados que cumplen las condiciones, desde cualquier canal de llegada. La participación que completa la meta determina quién gana.</p>
           <div className="ops-actions"><button className="ops-button" type="submit">Guardar borrador</button>
             {settings.target && <button className="admin-primary" type="button" onClick={() => setConfirm('approve')}>Revisar y publicar</button>}</div>
         </fieldset>

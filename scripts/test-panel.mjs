@@ -456,6 +456,87 @@ try {
   }, barberSession);
   await as('admin', async () => { await sql("select public.save_panel_team_member('barber@test.invalid','none')"); }, nextSession);
   await as('barber', async () => { await denied('select public.get_my_barber_activity($1,$2)',[today,today]); }, barberSession);
+  // Upgrade to the single operational panel, keeping history and employee roles.
+  await db.exec('reset role');
+  accounts.legacyOwner=uid(800);
+  await sql("insert into auth.users(id,email,encrypted_password) values($1,'propietario-anterior@test.invalid','existing-hash')",[accounts.legacyOwner]);
+  await sql("insert into public.panel_members(user_id,role) values($1,'owner')",[accounts.legacyOwner]);
+  const operationalMigration=await readFile(new URL('../panel-administracion.sql',import.meta.url),'utf8');
+  await db.exec(operationalMigration);
+  const checkoutDefinition=await value("select pg_get_functiondef('public.record_mvp_order(uuid,uuid,text,text,boolean,jsonb)'::regprocedure) as value");
+  await db.exec(operationalMigration);
+  check(await value("select pg_get_functiondef('public.record_mvp_order(uuid,uuid,text,text,boolean,jsonb)'::regprocedure) as value"),checkoutDefinition,'Reapplying the upgrade does not rewrite checkout logic again');
+  check(await value('select encrypted_password as value from auth.users where id=$1',[accounts.legacyOwner]),'existing-hash','Upgrade preserves the existing password');
+  await as('legacyOwner',async()=>{
+    const access=await value('select public.get_panel_access() as value');
+    check(access.role,'admin','Paid owner upgrades to the existing administrator role');
+    check(access.modules.daily_operation,true); check(access.modules.advanced_analytics,false); check(access.modules.basic_dashboard,false);
+  });
+  let baseline;
+  await as('admin',async()=>{
+    baseline=await value('select public.get_daily_operation($1) as value',[today]);
+    await denied(record,[uid(801),10,'other','new',null,null,false]);
+    await denied('select public.get_basic_impact($1,$2)',[today,today]);
+    await denied('select public.get_panel_dashboard($1::date,$1::date,$1::date-1,$1::date-1)',[today]);
+    await denied("select public.get_daily_operation('infinity'::date)",[],'22023');
+    await denied('select public.get_daily_operation($1::date+1)',[today],'22023');
+    const order=await value(checkout,[uid(810),barber,20]);
+    const current=await value('select public.get_daily_operation($1) as value',[today]);
+    check(current.revenue,baseline.revenue+20); check(current.commissions,baseline.commissions+8);
+    check(current.after_commissions,baseline.after_commissions+12,'Daily remaining subtracts the automatic commission');
+    check(current.services,baseline.services+1); check(current.visits,baseline.visits+1);
+    check(current.pending_commissions,baseline.pending_commissions+8);
+    check(current.by_payment.find(p=>p.payment_method==='cash').amount,
+      (baseline.by_payment.find(p=>p.payment_method==='cash')?.amount||0)+20);
+    const payment=await value('select public.record_mvp_settlement($1,$2,$3,null) as value',[uid(811),barber,[order.lines[0].id]]);
+    check(payment.amount,8);
+    await value('select public.record_mvp_settlement($1,$2,$3,null) as value',[uid(811),barber,[order.lines[0].id]]);
+    const settled=await value('select public.get_daily_operation($1) as value',[today]);
+    check(settled.after_commissions,current.after_commissions,'Paying a generated commission never subtracts it twice');
+    check(settled.paid_to_team,baseline.paid_to_team+8); check(settled.pending_commissions,baseline.pending_commissions);
+    await sql("select public.void_mvp_order($1,'Prueba de anulación')",[uid(810)]);
+    const canceled=await value('select public.get_daily_operation($1) as value',[today]);
+    check(canceled.revenue,baseline.revenue); check(canceled.commissions,baseline.commissions);
+    check(canceled.paid_to_team,baseline.paid_to_team+8,'Paid cash remains recorded after a sale is voided');
+    const beforeYesterday=await value('select public.get_daily_operation($1::date-1) as value',[today]);
+    await value(`select public.record_mvp_order($1,null,'card','unknown',false,jsonb_build_array(
+      jsonb_build_object('service_id',0,'barber_id',$2::text,'amount',20),
+      jsonb_build_object('service_id',0,'barber_id',$2::text,'amount',10))) as value`,[uid(812),barber]);
+    const multi=await value('select public.get_daily_operation($1) as value',[today]);
+    check(multi.services,baseline.services+2); check(multi.visits,baseline.visits+1,'Multiple service lines count as one attention');
+    check(multi.revenue,baseline.revenue+30); check(multi.commissions,baseline.commissions+12);
+    check(multi.by_barber.find(b=>b.id===barber).services,(baseline.by_barber.find(b=>b.id===barber)?.services||0)+2);
+    check(multi.recent_orders.some(o=>o.id===uid(812) && o.amount===30),true);
+    await denied("select public.save_panel_module('daily_operation',false)");
+    // Move the checkout to the previous local day, although its UTC date is today.
+    await db.exec('reset role');
+    await sql("update public.mvp_sales set created_at=$1::date::timestamp at time zone 'America/Guayaquil'-interval '1 second' where order_id=$2",[today,uid(812)]);
+    await as('admin',async()=>{
+      const localDay=await value('select public.get_daily_operation($1) as value',[today]);
+      check(localDay.revenue,baseline.revenue,'Day boundaries use the shop timezone');
+      const previous=await value('select public.get_daily_operation($1::date-1) as value',[today]);
+      check(previous.revenue,beforeYesterday.revenue+30);
+      check(previous.pending_commissions,localDay.pending_commissions,'Pending amounts are current totals regardless of the selected day');
+    },nextSession);
+  },nextSession);
+  for(const restricted of ['reception','outsider','owner','barber','anon']) {
+    await as(restricted,async()=>{await denied('select public.get_daily_operation($1)',[today]);},restricted==='barber'?barberSession:null);
+  }
+  await as('superadmin',async()=>{
+    check(typeof await value('select public.get_daily_operation($1) as value',[today]),'object');
+    await denied("select public.save_panel_team_member('outsider@test.invalid','owner')",[],'22023');
+    const known=(await sql("select id from public.search_mvp_clients('Cliente Uno') limit 1")).rows[0];
+    const c=await value('select public.get_gold_campaign_console() as value');
+    await sql('select public.approve_gold_campaign($1)',[c.revision]);
+    const goldOrder=await value(`select public.record_mvp_order($1,$2,'cash','instagram',true,jsonb_build_array(
+      jsonb_build_object('service_id',0,'barber_id',$3::text,'amount',0),
+      jsonb_build_object('service_id',0,'barber_id',$3::text,'amount',20))) as value`,[uid(813),known.id,barber]);
+    check(goldOrder.channel,'instagram'); check(goldOrder.lines.filter(l=>l.gold_eligible).length,1);
+    check(goldOrder.lines.find(l=>l.gold_eligible).amount,20,'Campaign uses a paid line when the first service is free');
+    check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,1);
+    await sql('select public.confirm_basic_gold_visit($1)',[uid(813)]);
+    check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,1,'History accepts the checkout ID without duplicating participation');
+  },developerSession);
   console.log(`Panel: ${checks} checks passed.`);
 } catch (error) {
   console.error('Panel test failed:', error.message, error.code || '', error.where || '', error.query || '');

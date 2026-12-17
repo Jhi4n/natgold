@@ -7,14 +7,15 @@ import {
 } from 'lucide-react';
 import { ContentEditor } from './ContentEditor';
 import { AdminSettings } from './AdminSettings';
-import { ControlDashboard, StatisticsPage } from './ControlDashboard';
+import { StatisticsPage } from './ControlDashboard';
+import { DailyOperation } from './DailyOperation';
 import { GoldCampaignPanel } from './GoldCampaign';
 import { TeamBarbers, CommissionLedger, SalesOrders } from './CommercialLedger';
 import { ReceptionPanel } from './ReceptionPanel';
 import { ClientsPage, ServiceDesk } from './ServiceDesk';
 import { VisitCampaignPanel } from './Visit';
 import { matchesRecoveryLink, supabase } from './content';
-import { BasicDashboard, BasicGoldCampaign, BasicHistory, BasicVisitForm } from './BasicPanel';
+import { BasicGoldCampaign, BasicHistory } from './BasicPanel';
 import { canUse, readPanelAccess, roleLabels } from './panelAccess';
 import type { Module, PanelAccess } from './panelAccess';
 import { AuthFeedback, ChangePassword, RecoverPassword, SignIn } from './PanelAuth';
@@ -25,15 +26,14 @@ import './admin.css';
 type Access = PanelAccess & { userId: string; failed?: boolean };
 
 const panelPages = [
-  { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, module: 'basic_dashboard', description: 'Resumen general de la barbería.' },
+  { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, module: 'daily_operation', description: 'Rendimiento del día, ingresos, comisiones y pagos al equipo.' },
   { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: Scissors, module: 'visit_registration', description: 'Selecciona los servicios, asigna al barbero y confirma el pago.' },
-  { id: 'cobrar', label: 'Cobrar con barbero', short: null, icon: Scissors, module: 'staff_checkout', description: 'Registra servicios con el barbero responsable y el precio configurado.' },
   { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, module: 'advanced_sales', description: 'Consulta servicios cobrados y anulaciones.' },
-  { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, module: 'basic_customer_history', description: 'Encuentra fichas, consulta visitas y activa tarjetas de fidelidad.' },
+  { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, module: 'basic_customer_history', description: 'Administra los clientes y consulta su historial de servicios.' },
   { id: 'oro', label: 'Cliente de Oro', short: 'Cliente de Oro', icon: Crown, module: 'golden_customer_campaign', description: 'Consulta las participaciones confirmadas y la entrega del premio.' },
   { id: 'equipo', label: 'Equipo', short: null, icon: Users, module: 'configuration', description: 'Consulta el personal del local y administra sus accesos.' },
   { id: 'barberos', label: 'Barberos', short: null, icon: UserRound, module: 'barber_management', description: 'Configura fichas, precios y comisiones de los barberos.' },
-  { id: 'comisiones', label: 'Comisiones', short: null, icon: Wallet, module: 'commission_management', description: 'Consulta la comisión generada por cada barbero.' },
+  { id: 'comisiones', label: 'Comisiones y pagos', short: null, icon: Wallet, module: 'commission_management', description: 'Consulta comisiones automáticas y registra los pagos entregados al equipo.' },
   { id: 'promociones', label: 'Promociones', short: null, icon: Megaphone, module: 'promotions', description: 'Gestiona las ofertas, los sorteos y las campañas del sitio.' },
   { id: 'estadisticas', label: 'Estadísticas', short: null, icon: BarChart3, module: 'advanced_analytics', description: 'Evalúa la actividad, la captación y la fidelidad de tus clientes.' },
   { id: 'mi-actividad', label: 'Mi actividad', short: 'Actividad', icon: BarChart3, module: 'my_checkout_activity', description: 'Consulta los servicios y cobros que registraste.' },
@@ -46,6 +46,7 @@ type Page = { id: PanelPage; label: string; short: string | null; icon: typeof H
 const legacyPages = new Map<string, PanelPage>([
   ['recepcion', 'registrar'], ['metricas', 'estadisticas'], ['contenido', 'promociones'], ['campana', 'promociones'], ['historial', 'ventas'],
   ['configuracion/usuarios', 'equipo'],
+  ['cobrar', 'registrar'],
 ]);
 
 function PanelBrand() {
@@ -92,6 +93,18 @@ function PageLink({ page, active, mobile = false, onSelect }: { page: Page; acti
   </a>;
 }
 
+function TeamWorkspace({ currentUser, developer, revision, onChanged, section }: {
+  currentUser: string; developer: boolean; revision: number; onChanged: () => void; section?: string;
+}) {
+  const [tab, setTab] = useState(section === 'barberos' ? 'barbers' : 'users');
+  useEffect(() => { setTab(section === 'barberos' ? 'barbers' : 'users'); }, [section]);
+  return <div className="ops ops-stack"><div className="ops-actions" aria-label="Administración del equipo">
+    <button className="ops-button" type="button" aria-pressed={tab==='users'} onClick={() => setTab('users')}>Personal y accesos</button>
+    <button className="ops-button" type="button" aria-pressed={tab==='barbers'} onClick={() => setTab('barbers')}>Barberos y comisiones</button>
+  </div>{tab==='users' ? <TeamSettings currentUser={currentUser} developer={developer} revision={revision}/>
+    : <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam/>}</div>;
+}
+
 function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   session: Session;
   access: Access | null;
@@ -104,38 +117,38 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const [revision, setRevision] = useState(0);
   const [more, setMore] = useState(false);
   const [archive, setArchive] = useState(false);
-  const owner = access?.role === 'superadmin' || access?.role === 'admin' || access?.role === 'owner';
+  const owner = access?.role === 'superadmin' || access?.role === 'admin';
   const superadmin = access?.role === 'superadmin';
   const admin = superadmin || access?.role === 'admin';
   const advancedSales = canUse(access, 'advanced_sales');
+  const canRegister = advancedSales || canUse(access, 'staff_checkout');
   const receptionAllowed = superadmin;
   const [requestedId, section] = requestedPage.split('/', 2);
-  const pages: Page[] = panelPages.filter(page => canUse(access, page.module) && (page.id !== 'cobrar' || !advancedSales)).map(page => {
-    if (page.id === 'registrar' && !advancedSales) return { ...page, label: 'Registrar visita', description: 'Registra una atención y el valor pagado en pocos segundos.' };
-    if (page.id === 'clientes' && !advancedSales) return { ...page, label: 'Clientes y visitas', description: 'Consulta los registros y el historial de tus clientes.' };
-    if (page.id === 'inicio' && !admin) return { ...page, description: 'Visitas registradas e impacto comercial de la página web.' };
+  const adminPages = ['inicio','registrar','clientes','ventas','equipo','comisiones','configuracion'];
+  const pages: Page[] = panelPages.filter(page => (page.id==='registrar' ? canRegister : canUse(access, page.module))
+    && (access?.role!=='admin' || adminPages.includes(page.id))).map(page => {
     // The advanced workspace keeps its original four mobile shortcuts.
     if (admin && (page.id === 'oro' || page.id === 'mi-actividad')) return { ...page, short: null };
     return page;
   });
-  const pageId = legacyPages.get(requestedPage) ?? legacyPages.get(requestedId) ?? requestedId;
+  const pageId = access?.role==='admin' && requestedId==='barberos' ? 'equipo'
+    : legacyPages.get(requestedPage) ?? legacyPages.get(requestedId) ?? requestedId;
   const current = pages.find(page => page.id === pageId) ?? pages[0];
   const active = current?.id;
   const accountName = typeof session.user.user_metadata?.display_name === 'string'
     ? session.user.user_metadata.display_name.trim() : '';
   const onChanged = () => setRevision(previous => previous + 1);
   const views = {
-    inicio: admin ? <ControlDashboard owner={owner} revision={revision}/>
-      : <BasicDashboard revision={revision} impactAllowed={canUse(access, 'website_impact')}/>,
-    registrar: advancedSales ? <ServiceDesk owner={owner} revision={revision} onChanged={onChanged}/>
-      : <BasicVisitForm revision={revision} onChanged={onChanged} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
-    cobrar: <ServiceDesk owner={false} revision={revision} onChanged={onChanged} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
-    clientes: advancedSales ? <ClientsPage owner={owner} revision={revision} onChanged={onChanged} createRequest={active === 'clientes' && section === 'nuevo' ? requestedPage : undefined}/>
+    inicio: <DailyOperation revision={revision}/>,
+    registrar: <ServiceDesk owner={owner} revision={revision} onChanged={onChanged} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
+    clientes: advancedSales ? <ClientsPage owner={owner} revision={revision} onChanged={onChanged} loyaltyEnabled={canUse(access,'advanced_loyalty')}
+      createRequest={active === 'clientes' && section === 'nuevo' ? requestedPage : undefined}/>
       : <BasicHistory revision={revision} onChanged={onChanged} canCorrect={owner && canUse(access, 'visit_registration')}
         canRegister={canUse(access, 'visit_registration')} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
     oro: admin ? <GoldCampaignPanel revision={revision} onChanged={onChanged}/>
       : <BasicGoldCampaign revision={revision} onChanged={onChanged} canReward={owner}/>,
-    equipo: active === 'equipo' && <TeamSettings currentUser={session.user.id} developer={superadmin} revision={revision}/>,
+    equipo: active === 'equipo' && <TeamWorkspace currentUser={session.user.id} developer={superadmin} revision={revision}
+      onChanged={onChanged} section={requestedId==='barberos' ? 'barberos' : section}/>,
     barberos: <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam={admin}/>,
     ventas: <SalesOrders owner={owner} revision={revision} onChanged={onChanged} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
       initialBarber={active === 'ventas' && section?.startsWith('barbero-') ? section.slice(8) : undefined}/>,
@@ -192,11 +205,11 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
           <div className={`admin-workspace-brand${current ? '' : ' admin-workspace-brand-visible'}`}><PanelBrand/></div>
           {current && <div className="admin-page-title" key={active}>
             {active !== 'inicio' && <span className="admin-page-icon"><current.icon size={31} strokeWidth={1.7} aria-hidden="true"/></span>}
-            <div><h1>{active === 'inicio' && admin ? 'Panel de control' : current.label}</h1><p>{current.description}</p></div>
+            <div><h1>{current.label}</h1><p>{current.description}</p></div>
           </div>}
           <div className="admin-topbar-actions">
-            {current && active !== 'registrar' && canUse(access, 'visit_registration') && <a className="admin-quick-sale" href="#registrar" aria-label={advancedSales ? 'Registrar servicio' : 'Registrar visita'}>
-              <Plus size={19} aria-hidden="true"/><span>{advancedSales ? 'Registrar servicio' : 'Registrar visita'}</span>
+            {current && active !== 'registrar' && canRegister && <a className="admin-quick-sale" href="#registrar" aria-label="Registrar servicio">
+              <Plus size={19} aria-hidden="true"/><span>Registrar servicio</span>
             </a>}
             {current && <div className="admin-profile">
               <span className="admin-profile-mark">{owner ? <Crown size={22} aria-hidden="true"/> : <UserRound size={20} aria-hidden="true"/>}</span>

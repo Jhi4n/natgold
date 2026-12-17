@@ -9,7 +9,7 @@ import { operationError } from './operations';
 import './operations.css';
 
 const employeeRoles: EmployeeRole[] = ['reception', 'barber', 'admin'];
-const legacyRoles: PanelRole[] = ['owner', 'superadmin'];
+const legacyRoles: PanelRole[] = ['superadmin'];
 const allRoles: PanelRole[] = [...employeeRoles, ...legacyRoles];
 type FormMode = 'create' | 'assign';
 

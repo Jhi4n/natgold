@@ -5,6 +5,7 @@ import { getCheckoutCatalog, savePaymentMethods, saveService } from './commerce'
 import type { CatalogService } from './commerce';
 import { LoyaltySettings } from './Loyalty';
 import { LoyaltyRewardSettings } from './LoyaltyRewards';
+import { GoldCampaignPanel } from './GoldCampaign';
 import { formatMoney, operationError, payments } from './operations';
 import type { Payment } from './operations';
 import { getBusinessSettings, saveBusinessSettings } from './panelSettings';
@@ -178,8 +179,8 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
     finally { setBusy(false); }
   }
   return <section className="ops-card ops-stack"><h2>Módulos habilitados</h2>
-    <p>Configura las secciones disponibles para el propietario y el cobro con barbero para recepción.</p>
-    {modules ? Object.entries(moduleLabels).map(([key, label]) => <label className="ops-check" key={key}>
+    <p>Administra las funciones opcionales y los accesos operativos de recepción.</p>
+    {modules ? Object.entries(moduleLabels).filter(([key]) => !['basic_dashboard','website_impact'].includes(key)).map(([key, label]) => <label className="ops-check" key={key}>
       <input type="checkbox" checked={modules[key as Module] === true} disabled={busy || ['configuration', 'cash_management', 'accounting'].includes(key)}
         onChange={event => void toggle(key as Module, event.target.checked)}/>{label}</label>) : !error && <p role="status">Consultando módulos…</p>}
     {error && <p className="ops-error" role="alert">{error} <button className="ops-button" type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>}
@@ -189,17 +190,18 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
 export function AdminSettings({ revision, developer, onChanged, archive, section }: {
   revision: number; developer: boolean; onChanged: () => void; archive?: ReactNode; section?: string;
 }) {
-  const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['loyalty', 'Fidelización'], ['modules', 'Módulos']] as const;
+  const tabs = [['business', 'Negocio'], ['catalog', 'Catálogo y pagos'], ['campaign', 'Cliente de Oro'], ['loyalty', 'Fidelización'], ['modules', 'Módulos']] as const;
   const [tab, setTab] = useState<typeof tabs[number][0]>('business');
   useEffect(() => { if (section === 'fidelidad') setTab('loyalty'); }, [section]);
   return <div className="ops ops-stack">
-    <div className="ops-actions" aria-label="Áreas de configuración">{tabs.filter(([id]) => id !== 'modules' || developer).map(([id, label]) =>
+    <div className="ops-actions" aria-label="Áreas de configuración">{tabs.filter(([id]) => developer || !['modules','loyalty'].includes(id)).map(([id, label]) =>
       <button className="ops-button" key={id} type="button" aria-pressed={id === tab} onClick={() => setTab(id)}>{label}</button>)}
       <a className="ops-button" href="#equipo">Usuarios</a>
     </div>
     {tab === 'business' && <><BusinessForm/>{archive}</>}
     {tab === 'catalog' && <CatalogSettings revision={revision} onChanged={onChanged}/>}
-    {tab === 'loyalty' && <><LoyaltySettings/><LoyaltyRewardSettings/></>}
+    {tab === 'campaign' && <GoldCampaignPanel revision={revision} onChanged={onChanged}/>}
+    {tab === 'loyalty' && developer && <><LoyaltySettings/><LoyaltyRewardSettings/></>}
     {tab === 'modules' && developer && <ModuleSettings onChanged={onChanged}/>}
   </div>;
 }

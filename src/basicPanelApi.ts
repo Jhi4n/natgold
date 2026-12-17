@@ -38,7 +38,7 @@ export const confirmBasicGold = (id: string) => panelRpc<void>('confirm_basic_go
 const goldMessages: Record<string, string> = {
   GOLD_VISIT_NOT_ELIGIBLE: 'La participación requiere una visita pagada, identificada y sin anular.',
   GOLD_VISIT_PREVIOUS_CAMPAIGN: 'Esta visita ya pertenece a una campaña anterior.',
-  GOLD_CAMPAIGN_NOT_PUBLISHED: 'La campaña todavía no está publicada. El desarrollador debe activarla desde Cliente de Oro.',
+  GOLD_CAMPAIGN_NOT_PUBLISHED: 'La campaña todavía no está publicada. Un administrador debe activarla desde Configuración → Cliente de Oro.',
   GOLD_CAMPAIGN_CLOSED: 'La campaña está finalizada y ya no admite participaciones.',
   GOLD_VISIT_BEFORE_CAMPAIGN: 'Esta visita se registró antes de publicar la campaña y queda fuera de su vigencia.',
   GOLD_CUSTOMER_ALREADY_PARTICIPATING: 'Este cliente ya tiene una participación válida en la campaña.',
