@@ -1,5 +1,6 @@
 import { panelRpc } from './panelAccess';
 import type { DateRange, Payment } from './operations';
+import { formatSaleDate } from './operations';
 import type { SaleOrder, SalesFilters } from './commerce';
 
 export type SalesMetric = 'revenue' | 'balance' | 'visits' | 'commissions';
@@ -9,6 +10,7 @@ export type SalesStats = {
   service_revenue: number; product_revenue: number; discounts: number; services: number; visits: number;
   unique_clients: number; unidentified_visits: number; average_ticket: number; tips: number; missing_tips: number;
   missing_commissions: number;
+  untimed_visits?: number;
   series: ({ label: string } & Record<SalesMetric, number>)[];
   by_service: { service_id: number; name: string; item_kind: 'service' | 'product'; quantity: number; revenue: number }[];
   by_barber: { barber_id: string | null; name: string; photo_url: string | null; visits: number; revenue: number; commissions: number }[];
@@ -37,7 +39,7 @@ export function downloadSalesCsv(orders: SaleOrder[], filename: string) {
   const rows: (string | number)[][] = [['Fecha (Ecuador)', 'Venta', 'Cliente', 'Servicios', 'Productos', 'Barberos', 'Pago',
     'Subtotal USD', 'Descuento USD', 'Ventas USD (sin propinas)', 'Propinas USD', 'Comisiones servicios USD', 'Comisiones productos USD', 'Estado', 'Motivo']];
   for (const order of orders) rows.push([
-    new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short' }).format(new Date(order.created_at)),
+    formatSaleDate(order.created_at,order.time_recorded),
     order.id, order.client_name ?? 'Cliente ocasional', order.lines.filter(l => l.item_kind !== 'product').map(l => l.service_name).join(' / '),
     order.lines.filter(l => l.item_kind === 'product').map(l => l.service_name).join(' / '), [...new Set(order.lines.map(l => l.barber_name))].join(' / '),
     order.payment_method, order.subtotal, order.discount, order.amount, order.tip ?? 'Sin registrar',

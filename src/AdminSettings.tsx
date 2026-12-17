@@ -133,7 +133,7 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
       {catalog && <div className="ops-table-wrap" tabIndex={0} aria-label="Catálogo">
         <table><thead><tr><th>Servicio</th><th>Precio</th><th>Duración</th><th>Estado</th><th>Edición</th></tr></thead>
           <tbody>{catalog.services.map(service => <tr key={service.id}>
-            <td><strong>{service.name}</strong><small>{service.item_kind === 'product' ? `Producto · Comisión ${service.product_commission_percent ?? 0}%` : 'Servicio'}</small></td><td>{service.price == null ? 'Por configurar' : formatMoney(service.price)}</td>
+            <td><strong>{service.name}</strong><small>{service.item_kind === 'product' ? `Producto · Comisión ${service.product_commission_percent ?? 0}%` : 'Servicio'}</small></td><td>{service.price == null ? service.item_kind === 'product' ? 'Por configurar' : 'Precio variable' : formatMoney(service.price)}</td>
             <td>{service.item_kind === 'product' ? 'No aplica' : `${service.duration_minutes} min`}</td><td>{service.active ? 'Activo' : 'Inactivo'}</td>
             <td><button type="button" className="ops-button" disabled={busy} onClick={() => setEditing(service)}>Editar</button></td>
           </tr>)}</tbody>
@@ -145,7 +145,7 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
       <fieldset className="ops-grid" disabled={busy}>
         <label>Nombre<input name="name" maxLength={100} defaultValue={draft?.name} required/></label>
         <label>Tipo<select name="kind" defaultValue={draft?.item_kind ?? 'service'}><option value="service">Servicio</option><option value="product">Producto</option></select></label>
-        <label>Precio (USD)<input name="price" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.price ?? ''}/></label>
+        <label>Precio base (USD)<input name="price" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.price ?? ''}/><small>Déjalo vacío para que el administrador indique el importe en cada cobro.</small></label>
         <label>Duración del servicio en minutos<input name="duration" type="number" min="1" max="600" defaultValue={draft?.duration_minutes || 30} required/></label>
         <label>Comisión por producto (%)<input name="productCommission" type="number" min="0" max="100" step=".01" defaultValue={draft?.product_commission_percent ?? 0}/><small>Solo para productos. Los servicios usan la comisión del barbero.</small></label>
         <label className="ops-check"><input name="active" type="checkbox" defaultChecked={draft?.active ?? true}/> Disponible en recepción</label>

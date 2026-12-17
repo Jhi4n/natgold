@@ -7,7 +7,7 @@ export const mirrorQrPath = `${loyaltyPath}?origen=qr-espejo`;
 
 export type LoyaltyProgram = { benefits: string | null; review_url: string | null };
 export type LoyaltySettingsData = LoyaltyProgram & { published: boolean };
-export type LoyaltyCard = { total: number; visits: { date: string; service: string }[]; reward_progress?: RewardProgress };
+export type LoyaltyCard = { total: number; visits: { date: string; service: string; time_recorded?: boolean }[]; reward_progress?: RewardProgress };
 
 async function loyaltyRequest<T>(name: string, args?: Record<string, string | boolean | null>) {
   if (!supabase) throw new Error('Supabase no configurado');

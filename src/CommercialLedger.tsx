@@ -114,7 +114,7 @@ export function SalesOrders({ owner, revision, onChanged, quickRange, initialBar
       while (true) {
         const data = await getSaleOrders(range, filters, offset, 200);
         data.orders.forEach(order => rows.push([
-          formatSaleDate(order.created_at), order.id, order.client_name ?? 'Ocasional',
+          formatSaleDate(order.created_at,order.time_recorded), order.id, order.client_name ?? 'Ocasional',
           order.lines.map(line => line.service_name).join(' / '), [...new Set(order.lines.map(line => line.barber_name))].join(' / '),
           payments[order.payment_method], channels[order.channel], order.subtotal, order.discount, order.amount,
           order.commission_amount ?? '', order.voided_at ? 'Anulada' : 'Válida', order.void_reason ?? '',
@@ -165,7 +165,7 @@ export function SalesOrders({ owner, revision, onChanged, quickRange, initialBar
     {error && <Notice error={error}/>}
     {message && <p className="ops-success" role="status">{message}</p>}
     {detail && <section className="ops-card ops-stack" ref={detailPanel} tabIndex={-1}>
-      <div className="ops-card-heading"><div><h2>Detalle de venta</h2><p>{formatSaleDate(detail.created_at)} · {detail.client_name ?? 'Cliente ocasional'}</p></div>
+      <div className="ops-card-heading"><div><h2>Detalle de venta</h2><p>{formatSaleDate(detail.created_at,detail.time_recorded)} · {detail.client_name ?? 'Cliente ocasional'}</p></div>
         <button className="ops-button" type="button" disabled={busy} onClick={() => { setDetail(null); setVoiding(false); }}>Cerrar detalle</button>
       </div>
       <ul className="ops-recent">{detail.lines.map(line => <li key={line.id}><div><strong>{line.service_name}</strong>
@@ -190,7 +190,7 @@ export function SalesOrders({ owner, revision, onChanged, quickRange, initialBar
       {result ? result.orders.length ? <div className="ops-table-wrap" tabIndex={0} aria-label="Tabla de ventas">
         <table><thead><tr><th>Fecha</th><th>Cliente y servicios</th><th>Barbero</th><th>Pago y origen</th><th>Total</th><th>Estado</th></tr></thead>
           <tbody>{result.orders.map(order => <tr key={order.id}>
-            <td>{formatSaleDate(order.created_at)}</td>
+            <td>{formatSaleDate(order.created_at,order.time_recorded)}</td>
             <td><strong>{order.client_name ?? 'Cliente ocasional'}</strong><small>{order.lines.map(line => line.service_name).join(', ')}</small></td>
             <td>{[...new Set(order.lines.map(line => line.barber_name))].join(', ')}</td>
             <td>{payments[order.payment_method]}<small>{channels[order.channel]}</small></td>
@@ -372,7 +372,7 @@ export function CommissionLedger({ revision, onChanged }: { revision: number; on
                 <input aria-label={`Liquidar la comisión de ${line.service_name}`} type="checkbox" disabled={!!settlement}
                   checked={selected.includes(line.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, line.id] : previous.filter(id => id !== line.id))}/>
               </label>}</td>}
-              <td>{formatSaleDate(line.created_at)}</td><td>{line.service_name}</td><td><Scissors size={14} aria-hidden="true"/> {line.barber_name}</td>
+              <td>{formatSaleDate(line.created_at,line.time_recorded)}</td><td>{line.service_name}</td><td><Scissors size={14} aria-hidden="true"/> {line.barber_name}</td>
               <td>{formatMoney(line.commission_amount ?? 0)}<small>{line.commission_percent}%</small></td>
               <td>{line.voided_at ? line.settlement_id ? 'Anulada, ya pagada' : 'Anulada' : line.settlement_id ? 'Pagada' : 'Pendiente'}</td>
             </tr>)}</tbody>

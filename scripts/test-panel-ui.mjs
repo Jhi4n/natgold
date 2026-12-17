@@ -31,7 +31,7 @@ function session(role) {
     expires_at: Math.floor(Date.now()/1000)+3600, user: { id, email: `${role}@test.invalid`, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } };
 }
 async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false, historyVisit = visit, confirmationFailure = null,
-  passwordState = 'ready', salesFailure = false, modules = role==='admin' || role==='superadmin' ? operationModules : basicModules } = {}) {
+  passwordState = 'ready', salesFailure = false, salesDateOnly = false, modules = role==='admin' || role==='superadmin' ? operationModules : basicModules } = {}) {
   const context = await browser.newContext({ viewport });
   if (signedIn) await context.addInitScript(value => localStorage.setItem('sb-natgold-test-auth-token', JSON.stringify(value)), session(role));
   const page = await context.newPage();
@@ -42,7 +42,7 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
   const sales=[{ id:'sales-1',client_name:'Cliente diario',payment_method:'cash',tip:1,lines:[line('sl-1',0,'Corte de cabello',12)] },
     { id:'sales-2',client_name:'Cliente transferencia',payment_method:'transfer',tip:0,lines:[line('sl-2',0,'Corte de cabello',8),line('sl-3',1,'Cejas',1)] },
     { id:'sales-3',client_name:'Cliente producto',payment_method:'cash',tip:null,lines:[line('sl-4',2,'Pomada',3,'product')] }]
-    .map(s=>({ ...s,client_id:null,channel:'walk_in',created_at:new Date().toISOString(),voided_at:null,void_reason:null,
+    .map(s=>({ ...s,client_id:null,channel:'walk_in',created_at:salesDateOnly?'2026-12-10T05:00:00Z':new Date().toISOString(),time_recorded:!salesDateOnly,voided_at:null,void_reason:null,
       amount:s.lines.reduce((a,l)=>a+l.amount,0),subtotal:s.lines.reduce((a,l)=>a+l.amount,0),discount:0,
       commission_amount:s.lines.reduce((a,l)=>a+Math.round(l.commission_amount*100),0)/100 }));
   function salesResponse(body) {
@@ -57,7 +57,8 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
       product_commissions:sum(lines.filter(l=>l.item_kind==='product'),'commission_amount'),service_revenue:sum(lines.filter(l=>l.item_kind==='service'),'amount'),
       product_revenue:sum(lines.filter(l=>l.item_kind==='product'),'amount'),discounts:0,services:lines.filter(l=>l.item_kind==='service').length,
       visits,unique_clients:0,unidentified_visits:visits,average_ticket:visits?Math.round(revenue/visits*100)/100:0,tips:sum(valid,'tip'),missing_tips:valid.filter(s=>s.tip===null).length,missing_commissions:0,
-      series:visits?[{label:'09:00',revenue,commissions,balance:Math.round((revenue-commissions)*100)/100,visits}]:[],
+      untimed_visits:salesDateOnly?visits:0,
+      series:visits&&!salesDateOnly?[{label:'09:00',revenue,commissions,balance:Math.round((revenue-commissions)*100)/100,visits}]:[],
       by_service:[...new Set(lines.map(l=>l.service_id))].map(id=>{const rows=lines.filter(l=>l.service_id===id);return{service_id:id,name:rows[0].service_name,item_kind:rows[0].item_kind,quantity:rows.length,revenue:sum(rows,'amount')};}),
       by_barber:visits?[{barber_id:'barber-1',name:'Barbero de prueba',photo_url:null,visits,revenue,commissions}]:[],
       by_payment:[...new Set(valid.map(s=>s.payment_method))].map(method=>{const rows=valid.filter(s=>s.payment_method===method);return{payment_method:method,visits:rows.length,revenue:sum(rows,'amount'),tips:sum(rows,'tip'),missing_tips:rows.filter(s=>s.tip===null).length};}) };
@@ -489,6 +490,23 @@ try {
     await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
     await page.getByRole('alert').waitFor();check(await page.getByRole('button',{name:'Reintentar',exact:true}).count(),1);
     check(await page.locator('.sales-kpis').count(),0,'Failure never displays invented zero metrics');
+    check(errors,[]);await context.close();
+  }
+  {
+    const {page,context,errors}=await prepare('admin',mobile,{salesDateOnly:true});
+    await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
+    await page.locator('.sales-table tbody tr').first().waitFor();
+    await page.getByLabel('Fecha de ventas',{exact:true}).fill('2026-12-10');
+    await page.getByText('Sin horarios registrados para mostrar una distribución por hora.').waitFor();
+    check(await page.locator('.sales-line-chart').count(),0,'Date-only imports do not invent an hourly distribution');
+    check((await page.locator('.sales-table tbody').textContent()).includes('00:00'),false);
+    check(await page.locator('.sales-table tbody tr').first().getByText(/Sin hora registrada/).count(),1);
+    check(await page.locator('.sales-kpis dd').first().textContent(),'$24,00','Unrecorded times do not remove revenue from daily KPIs');
+    const downloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Exportar CSV'}).click();
+    const csv=await readFile(await (await downloadEvent).path(),'utf8');
+    check(csv.includes('Sin hora registrada')&&!csv.includes('00:00'),true,'CSV preserves the precision of the source');
+    await page.getByRole('button',{name:'Ver detalle de venta de Cliente diario'}).click();
+    check(await page.getByRole('dialog').getByText(/Sin hora registrada/).count(),1);
     check(errors,[]);await context.close();
   }
   console.log(`Panel UI: ${checks} checks passed (desktop and mobile).`);

@@ -14,7 +14,7 @@ export type SaleLine = Sale & {
 export type SaleOrder = {
   id: string; client_id: string | null; client_name: string | null; payment_method: Payment;
   channel: OrderChannel; created_at: string; voided_at: string | null; void_reason: string | null;
-  amount: number; subtotal: number; discount: number; commission_amount: number | null; lines: SaleLine[]; tip?: number | null;
+  amount: number; subtotal: number; discount: number; commission_amount: number | null; lines: SaleLine[]; tip?: number | null; time_recorded?: boolean;
 };
 type CheckoutLine = { service_id: number; barber_id: string; amount: number; promotion_id: string | null };
 export type Checkout = {

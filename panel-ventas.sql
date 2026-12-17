@@ -20,6 +20,7 @@ alter table public.mvp_services add column if not exists product_commission_perc
 alter table public.mvp_services drop constraint if exists mvp_services_duration_minutes_check;
 alter table public.mvp_services add constraint mvp_services_duration_minutes_check check(duration_minutes>=0 and (item_kind='product' or duration_minutes>0));
 alter table public.mvp_sales add column if not exists item_kind text not null default 'service' check(item_kind in ('service','product'));
+alter table public.mvp_sales add column if not exists time_recorded boolean not null default true;
 -- NULL means the historical checkout did not record tips; it does not mean zero.
 alter table public.mvp_orders add column if not exists tip numeric(12,2) check(tip between 0 and 9999999999.99);
 -- Reception can read service metadata, but not the new commission rule.
@@ -89,6 +90,10 @@ begin
     execute definition;
   end if;
   definition:=pg_get_functiondef('public.mvp_order_summary(uuid,boolean)'::regprocedure);
+  if strpos(definition,'''time_recorded''')=0 then
+    definition:=replace(definition,'''lines'', (select', '''time_recorded'', (select bool_and(s.time_recorded) from lines s), ''lines'', (select');
+    execute definition;
+  end if;
   if strpos(definition,'''tip''')=0 then
     definition:=replace(definition,'''amount'', (select sum(s.amount) from lines s),',
       '''tip'', (select o.tip from public.mvp_orders o where o.id=p_id),
@@ -113,6 +118,11 @@ begin
     definition:=replace(definition,'count(*) as services,coalesce(sum(s.amount),0)',
       'count(*) filter(where s.item_kind=''service'') as services,coalesce(sum(s.amount),0)');
     definition:=replace(definition,'''services'',count(*)', '''services'',count(*) filter(where s.item_kind=''service'')');
+    execute definition;
+  end if;
+  if strpos(definition,'time_recorded')=0 then
+    definition:=replace(definition,'s.payment_method,sum(s.amount) as amount',
+      's.payment_method,bool_and(s.time_recorded) as time_recorded,sum(s.amount) as amount');
     execute definition;
   end if;
 end;
@@ -191,7 +201,7 @@ create or replace function public.sales_analysis_range(
   ), orders as materialized (
     select coalesce(s.order_id,s.id) as id,min(s.created_at) as created_at,max(s.client_id::text) as client_id,
       min(s.payment_method) as payment_method,sum(s.amount) as revenue,sum(coalesce(s.commission_amount,0)) as commissions,
-      o.tip from valid s left join public.mvp_orders o on o.id=s.order_id group by coalesce(s.order_id,s.id),o.tip
+      o.tip,bool_and(s.time_recorded) as time_recorded from valid s left join public.mvp_orders o on o.id=s.order_id group by coalesce(s.order_id,s.id),o.tip
   ), services as (
     select s.service_id,max(s.service_name) as name,s.item_kind,count(*) as quantity,sum(s.amount) as revenue
     from valid s group by s.service_id,s.item_kind
@@ -206,7 +216,7 @@ create or replace function public.sales_analysis_range(
     select case when p_from=p_to then to_char(created_at at time zone 'America/Guayaquil','HH24:00')
       else to_char(created_at at time zone 'America/Guayaquil','YYYY-MM-DD') end as label,
       sum(revenue) as revenue,sum(commissions) as commissions,sum(revenue-commissions) as balance,count(*) as visits
-    from orders group by 1
+    from orders where p_from<>p_to or time_recorded group by 1
   ) select jsonb_build_object(
     'revenue',coalesce(sum(s.amount),0),'commissions',coalesce(sum(s.commission_amount),0),
     'service_commissions',coalesce(sum(s.commission_amount) filter(where s.item_kind='service'),0),
@@ -220,6 +230,7 @@ create or replace function public.sales_analysis_range(
     'unidentified_visits',(select count(*) filter(where client_id is null) from orders),
     'average_ticket',coalesce(round(sum(s.amount)/nullif((select count(*) from orders),0),2),0),
     'tips',(select coalesce(sum(tip),0) from orders),'missing_tips',(select count(*) filter(where tip is null) from orders),
+    'untimed_visits',(select count(*) filter(where not time_recorded) from orders),
     'series',coalesce((select jsonb_agg(b order by b.label) from buckets b),'[]'::jsonb),
     'by_service',coalesce((select jsonb_agg(c order by c.revenue desc,c.service_id) from services c),'[]'::jsonb),
     'by_barber',coalesce((select jsonb_agg(b order by b.revenue desc,b.barber_id) from barbers b),'[]'::jsonb),

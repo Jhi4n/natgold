@@ -25,9 +25,11 @@ export type Sale = {
   payment_method: Payment; channel: Channel; promotion_title: string | null;
   commission_percent: number | null; commission_amount: number | null; gold_eligible: boolean;
   created_at: string; voided_at: string | null; void_reason: string | null;
+  time_recorded?: boolean;
 };
 export type ClientHistory = {
   visits: number; last_visit: string | null; total_spent: number; usual_barber: string | null;
+  last_visit_time_recorded?: boolean;
   visits_last_30_days?: number;
   services: Sale[];
 };
@@ -55,7 +57,9 @@ const localDay = new Intl.DateTimeFormat('en-CA', {
 
 export const formatMoney = (value: number) => moneyFormat.format(value);
 export const formatCount = (value: number) => numberFormat.format(value);
-export const formatSaleDate = (value: string) => localDate.format(new Date(value));
+const dateOnly = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', dateStyle: 'short' });
+export const formatSaleDate = (value: string, timeRecorded = true) =>
+  timeRecorded ? localDate.format(new Date(value)) : `${dateOnly.format(new Date(value))} · Sin hora registrada`;
 
 export function periodRange(period: 'today' | 'month' | 'last30' = 'month'): DateRange {
   const parts = localDay.formatToParts(new Date());

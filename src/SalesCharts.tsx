@@ -27,7 +27,8 @@ export function RevenueChart({ stats, daily }: { stats: SalesStats; daily: boole
       <select aria-label="Indicador de evolución" value={metric} onChange={e => setMetric(e.target.value as SalesMetric)}>
         {Object.entries(metricLabels).map(([key,label]) => <option value={key} key={key}>{label}</option>)}
       </select></div>
-    {stats.visits ? <><div className="sales-line-chart">
+    {daily && !!stats.untimed_visits && <p className="sales-muted">{stats.untimed_visits} atenciones solo tienen fecha. Se incluyen en los totales, sin asignarles una hora.</p>}
+    {stats.visits && (!daily || stats.series.length > 0) ? <><div className="sales-line-chart">
       <svg viewBox="0 0 670 230" role="group" aria-label={`${metricLabels[metric]} ${daily ? 'por hora de Ecuador' : 'por día'}`}>
         {[0,.25,.5,.75,1].map(t => <g key={t}><line x1="45" x2="645" y1={y(t*peak)} y2={y(t*peak)} stroke="#2c2c2c"/>
           <text x="37" y={y(t*peak)+4} textAnchor="end">{metric === 'visits' ? Math.round(t*peak) : '$'+(t*peak).toFixed(0)}</text></g>)}
@@ -43,7 +44,7 @@ export function RevenueChart({ stats, daily }: { stats: SalesStats; daily: boole
         </g>)}
       </svg></div>
       <p className="sales-chart-caption" aria-live="polite">{point ? `${point.label} · ${metricLabels[metric]}: ${value(point[metric])}` : 'Selecciona un punto para consultar el detalle.'} <span>Hora de Ecuador</span></p>
-    </> : <p className="sales-empty">Todavía no hay ventas válidas en este día.</p>}
+    </> : <p className="sales-empty">{stats.visits ? 'Sin horarios registrados para mostrar una distribución por hora.' : 'Todavía no hay ventas válidas en este día.'}</p>}
   </section>;
 }
 

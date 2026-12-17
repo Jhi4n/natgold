@@ -152,7 +152,7 @@ function Correction({ visit, onSaved, onCancel }: { visit: BasicVisit; onSaved: 
     catch (error) { setError(reportError(error, 'No se pudo corregir la visita. Las participaciones confirmadas deben conservar su validez.')); }
     finally { setBusy(false); }
   }
-  return <form className="ops-card ops-stack" onSubmit={submit}><h2>Corregir visita</h2><p>{formatSaleDate(visit.created_at)} · {visit.client_name || 'Sin identificar'}</p>
+  return <form className="ops-card ops-stack" onSubmit={submit}><h2>Corregir visita</h2><p>{formatSaleDate(visit.created_at,visit.time_recorded)} · {visit.client_name || 'Sin identificar'}</p>
     <fieldset className="ops-grid" disabled={busy || !catalog}>
       <label>Servicio<select name="service" defaultValue={visit.service_id}>{catalog?.services.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
       <label>Valor pagado ($)<input name="amount" type="number" step="0.01" min="0" max="9999999999.99" defaultValue={visit.amount} required/></label>
@@ -212,7 +212,7 @@ export function BasicHistory({ revision, onChanged, canCorrect, campaignAllowed,
           <th>Cliente</th><th>Fecha</th><th>Servicio</th><th>Valor pagado</th><th>Canal</th><th>Tipo</th><th>Acciones</th>
         </tr></thead><tbody>{data.entries.map(visit => <tr key={visit.id}>
           <td>{visit.client_id ? <button className="ops-button" type="button" onClick={() => { setFilters({ client: visit.client_id! }); setOffset(0); }}>{visit.client_name || visit.phone || 'Cliente identificado'}</button> : 'Sin identificar'}</td>
-          <td>{formatSaleDate(visit.created_at)}</td><td>{visit.service_name}</td><td>{formatMoney(visit.amount)}</td><td>{channels[visit.channel]}</td><td>{typeLabel[visit.visit_type]}</td>
+          <td>{formatSaleDate(visit.created_at,visit.time_recorded)}</td><td>{visit.service_name}</td><td>{formatMoney(visit.amount)}</td><td>{channels[visit.channel]}</td><td>{typeLabel[visit.visit_type]}</td>
           <td><div className="ops-actions">{canCorrect && visit.editable && <button className="ops-button" type="button" onClick={() => setEditing(visit)}>Corregir</button>}
             {campaignAllowed && canRegister && !visit.gold_eligible && visit.client_id && visit.amount > 0 && <button className="ops-button" type="button" onClick={() => setConfirm(visit)}>Validar Cliente de Oro</button>}
           </div></td>

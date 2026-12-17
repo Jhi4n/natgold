@@ -348,7 +348,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
               <small>
                 {client.name && client.phone ? <>{client.phone}{clientHistory && ' · '}</> : null}
                 {clientHistory && <>{formatCount(clientHistory.visits)} {clientHistory.visits === 1 ? 'visita' : 'visitas'}
-                  {clientHistory.last_visit && ` · Última visita ${formatSaleDate(clientHistory.last_visit)}`}</>}
+                  {clientHistory.last_visit && ` · Última visita ${formatSaleDate(clientHistory.last_visit,clientHistory.last_visit_time_recorded)}`}</>}
               </small>
               {benefits && <details><summary>Beneficios disponibles</summary><p className="ops-preline">{benefits}</p></details>}
             </div>
@@ -386,7 +386,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
                   }}>
                   <Icon size={25} aria-hidden="true"/>
                   <span>{service.name}</span>
-                  <strong>{price != null ? formatMoney(price) : 'Sin precio'}</strong>
+                  <strong>{price != null ? formatMoney(price) : owner ? 'Precio variable' : 'Requiere administrador'}</strong>
                   {selected && <Check size={15} className="desk-selection-mark" aria-hidden="true"/>}
                 </button>;
               })}
@@ -553,13 +553,13 @@ export function ClientsPage({ owner = false, revision, onChanged, createRequest,
           <dl className="ops-detail-grid">
             <div><dt>Visitas</dt><dd>{formatCount(history.visits)}</dd></div>
           {history.visits_last_30_days != null && <div><dt>Visitas en los últimos 30 días</dt><dd>{formatCount(history.visits_last_30_days)}</dd></div>}
-            <div><dt>Última visita</dt><dd>{history.last_visit ? formatSaleDate(history.last_visit) : 'Sin visitas'}</dd></div>
+            <div><dt>Última visita</dt><dd>{history.last_visit ? formatSaleDate(history.last_visit,history.last_visit_time_recorded) : 'Sin visitas'}</dd></div>
             <div><dt>Gasto acumulado</dt><dd>{formatMoney(history.total_spent)}</dd></div>
             <div><dt>Barbero habitual</dt><dd>{history.usual_barber ?? 'Sin datos'}</dd></div>
           {attendedBy.length > 1 && <div><dt>Barberos que lo atendieron</dt><dd>{attendedBy.join(', ')}</dd></div>}
           </dl>
           {history.services.length ? <ul className="ops-recent">{history.services.map(sale => <li key={sale.id}>
-            <div><strong>{sale.service_name}</strong><small>{formatSaleDate(sale.created_at)} · {sale.barber_name}{sale.voided_at ? ' · Anulada' : ''}</small></div><span>{formatMoney(sale.amount)}</span>
+            <div><strong>{sale.service_name}</strong><small>{formatSaleDate(sale.created_at,sale.time_recorded)} · {sale.barber_name}{sale.voided_at ? ' · Anulada' : ''}</small></div><span>{formatMoney(sale.amount)}</span>
           </li>)}</ul> : <p className="ops-muted">Todavía no hay servicios válidos para este cliente.</p>}
         </>}
       </section>

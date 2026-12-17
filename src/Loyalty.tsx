@@ -196,7 +196,7 @@ function AdvancedLoyaltyPage() {
     {card && <section className="ops-card ops-stack"><h2>Tus visitas validadas</h2>
       <strong className="ops-loyalty-count">{card.total}</strong>
       {card.visits.length ? <ul className="ops-recent">{card.visits.map((visit, index) => <li key={visit.date + index}>
-        <strong>{visit.service}</strong><small>{formatSaleDate(visit.date)}</small>
+        <strong>{visit.service}</strong><small>{formatSaleDate(visit.date,visit.time_recorded)}</small>
       </li>)}</ul> : <p>Tu próximo servicio registrado aparecerá aquí.</p>}
     </section>}
     {!loading && (!card || newDevice) && <form className="ops-card ops-stack" onSubmit={activate}>

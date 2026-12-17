@@ -13,7 +13,7 @@ type BarberActivity = {
   name: string;
   services: number; generated: number; pending: number; paid: number;
   line_count: number; payment_count: number;
-  lines: { id: string; created_at: string; service_name: string; commission: number; status: keyof typeof commissionStatus }[];
+  lines: { id: string; created_at: string; time_recorded?: boolean; service_name: string; commission: number; status: keyof typeof commissionStatus }[];
   payments: { id: string; paid_at: string; amount: number }[];
 };
 type CheckoutActivity = {
@@ -36,7 +36,7 @@ function BarberSummary({ data }: { data: BarberActivity }) {
       {data.line_count > data.lines.length && <p>Se muestran los últimos {data.lines.length} de {formatCount(data.line_count)} servicios. Acota las fechas para consultar más.</p>}
       {!data.lines.length ? <p>No hay servicios en este período.</p> : <div className="ops-table-wrap" tabIndex={0} aria-label="Detalle de comisiones">
         <table><thead><tr><th scope="col">Fecha</th><th scope="col">Servicio</th><th scope="col">Comisión</th><th scope="col">Estado</th></tr></thead>
-          <tbody>{data.lines.map(line => <tr key={line.id}><td>{formatSaleDate(line.created_at)}</td><td>{line.service_name}</td>
+          <tbody>{data.lines.map(line => <tr key={line.id}><td>{formatSaleDate(line.created_at,line.time_recorded)}</td><td>{line.service_name}</td>
             <td>{formatMoney(line.commission)}</td><td>{commissionStatus[line.status]}</td></tr>)}</tbody>
         </table>
       </div>}

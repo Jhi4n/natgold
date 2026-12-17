@@ -35,7 +35,7 @@ export function SaleDetailDrawer({ order, canVoid, onClose, onChanged }: {
   return <dialog className="sales-drawer ops" ref={dialog} aria-labelledby="sale-detail-title"
     onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
     <div className="sales-card-head"><h2 id="sale-detail-title">Detalle de venta</h2><button type="button" className="ops-button" aria-label="Cerrar detalle" disabled={busy} onClick={onClose}><X size={20}/></button></div>
-    <p className="sales-muted">{formatSaleDate(detail.created_at)} · Hora de Ecuador</p>
+    <p className="sales-muted">{formatSaleDate(detail.created_at,detail.time_recorded)}{detail.time_recorded !== false && ' · Hora de Ecuador'}</p>
     <strong className="sales-drawer-client">{detail.client_name ?? 'Cliente ocasional'}</strong>
     {detail.client_id && <a className="sales-inline-link" href="#clientes" onClick={onClose}>Consultar ficha del cliente</a>}
     <ul className="sales-drawer-lines">{detail.lines.map(line => <li key={line.id}>

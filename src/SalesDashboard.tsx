@@ -49,7 +49,7 @@ function SalesTable({ orders, onSelect }: { orders: SaleOrder[]; onSelect: (orde
   return <div className="sales-table-wrap" tabIndex={0} aria-label="Registro de ventas"><table className="sales-table">
     <thead><tr><th>Fecha y hora</th><th>Barbero</th><th>Cliente</th><th>Servicio y adicionales</th><th>Productos</th><th>Pago</th><th className="sales-number">Propina</th><th className="sales-number">Comisión</th><th className="sales-number">Total venta</th><th>Detalle</th></tr></thead>
     <tbody>{orders.map(order => <tr key={order.id} className={order.voided_at ? 'sales-voided' : undefined}>
-      <td data-label="Fecha y hora">{formatSaleDate(order.created_at)}{order.voided_at && <small className="sales-negative">Anulada</small>}</td>
+      <td data-label="Fecha y hora">{formatSaleDate(order.created_at,order.time_recorded)}{order.voided_at && <small className="sales-negative">Anulada</small>}</td>
       <td data-label="Barbero">{[...new Set(order.lines.map(l => l.barber_name ?? 'Sin barbero'))].join(', ')}</td>
       <td data-label="Cliente"><strong>{order.client_name ?? 'Cliente ocasional'}</strong></td>
       <td data-label="Servicios">{order.lines.filter(l => l.item_kind !== 'product').map((l,i) => <span className={i ? 'sales-extra' : ''} key={l.id}>{i > 0 && '+ '}{l.service_name} {i > 0 && formatMoney(l.amount)}</span>)}</td>

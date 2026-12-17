@@ -12,7 +12,7 @@ export type DailyOperationReport = {
   paid_to_team: number; pending_commissions: number;
   by_barber: { id: string | null; name: string; services: number; revenue: number; commissions: number }[];
   by_payment: { payment_method: Payment; visits: number; amount: number }[];
-  recent_orders: { id: string; created_at: string; client_name: string | null; services: string; payment_method: Payment; amount: number }[];
+  recent_orders: { id: string; created_at: string; time_recorded?: boolean; client_name: string | null; services: string; payment_method: Payment; amount: number }[];
 };
 
 export function DailyOperation({ revision }: { revision: number }) {
@@ -64,7 +64,7 @@ export function DailyOperation({ revision }: { revision: number }) {
         <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Últimos cobros del día</h2><a className="ops-button" href={day===today ? '#ventas/hoy' : '#ventas'}>Ver ventas</a></div>
           {data.recent_orders.length ? <ul className="daily-recent">{data.recent_orders.map(order => <li key={order.id}>
             <div><strong>{order.client_name || 'Cliente sin identificar'}</strong><small>{order.services}</small>
-              <small>{formatSaleDate(order.created_at)} · {payments[order.payment_method]}</small></div><strong>{formatMoney(order.amount)}</strong>
+              <small>{formatSaleDate(order.created_at,order.time_recorded)} · {payments[order.payment_method]}</small></div><strong>{formatMoney(order.amount)}</strong>
           </li>)}</ul> : <p>Aún no hay cobros en esta fecha.</p>}
         </section>
         <section className="ops-card ops-stack"><h2>Cobros por método de pago</h2>

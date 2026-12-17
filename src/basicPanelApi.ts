@@ -10,7 +10,7 @@ export type BasicChannel = keyof typeof basicChannels;
 export type BasicClient = { id: string; name: string | null; phone: string | null };
 export type BasicVisit = {
   id: string; client_id: string | null; client_name: string | null; phone: string | null;
-  created_at: string; service_name: string; amount: number; channel: Channel; payment_method: Payment;
+  created_at: string; time_recorded?: boolean; service_name: string; amount: number; channel: Channel; payment_method: Payment;
   visit_type: 'new' | 'returning' | 'unknown'; editable: boolean; updated_at: string | null;
   gold_eligible: boolean; service_id: number;
 };
