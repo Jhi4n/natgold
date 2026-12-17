@@ -4,7 +4,7 @@ El sistema actual usa el **rol Administrador (`admin`)** para el cliente y **Sup
 
 ## Activar esta etapa
 
-1. Aplica las migraciones históricas en el orden del README. Las últimas son `panel-basico.sql`, `panel-oro-canales.sql`, `panel-equipo.sql` y finalmente **[panel-administracion.sql](panel-administracion.sql)**. Si lo anterior ya está instalado, ejecuta únicamente este último archivo en Supabase SQL Editor.
+1. Aplica las migraciones históricas en el orden del README. Las últimas son `panel-basico.sql`, `panel-oro-canales.sql`, `panel-equipo.sql`, **[panel-administracion.sql](panel-administracion.sql)** y **[panel-ventas.sql](panel-ventas.sql)**. Si la administración operativa ya está instalada, ejecuta únicamente `panel-ventas.sql` en Supabase SQL Editor y publica el frontend actualizado.
 2. La migración convierte las cuentas de esta barbería que tenían el rol `owner` en `admin`, conservando sus contraseñas e historial. Las cuentas de `campaign_owners` continúan como superadministradores. Recepción y barberos mantienen sus roles.
 3. Comprueba los servicios y precios en **Configuración → Catálogo y pagos**, y los barberos activos y porcentajes en **Equipo → Barberos y comisiones**.
 4. Publica el frontend actualizado. Para crear nuevas cuentas de empleados, conserva desplegada la función `provision-employee` y la configuración de recuperación de Supabase Auth descrita en el README.
@@ -15,9 +15,9 @@ Las migraciones pueden volver a aplicarse respetando ese orden. No se eliminan t
 ## Menú del administrador
 
 - **Inicio:** resumen de una fecha, disponible exclusivamente para administrador y superadministrador, tanto en interfaz como en API.
-- **Registrar servicio:** cliente opcional, servicio, barbero responsable, precio, pago y canal de llegada. Todos los nuevos servicios usan este flujo compartido y guardan la comisión del barbero en ese momento.
+- **Registrar servicio:** cliente opcional, servicios/productos, barbero responsable, precio, pago, propina y canal de llegada. Conserva precios y comisiones aplicados al registrar cada concepto.
 - **Clientes:** fichas e historial de atención.
-- **Ventas:** consulta, filtros y anulación con motivo.
+- **Ventas:** análisis diario, filtros compartidos, registro, exportación y anulación con motivo. Semana y Mes quedan bloqueados en el paquete del administrador.
 - **Equipo:** personal y accesos, más fichas de barberos, precios y porcentajes de comisión.
 - **Comisiones y pagos:** comisiones generadas, pagadas y pendientes; selección y registro de entregas reales al equipo.
 - **Configuración:** negocio, catálogo y pagos, y Cliente de Oro. La habilitación de módulos y los ajustes de fidelización avanzada quedan en el acceso del desarrollador.
@@ -30,7 +30,7 @@ Recepción registra servicios con barbero, consulta clientes y participaciones, 
 
 | Indicador | Cálculo y alcance |
 | --- | --- |
-| Ingresos cobrados | Importes de los servicios válidos registrados en la fecha elegida. Excluye ventas anuladas. |
+| Ingresos cobrados | Importes de servicios y productos válidos registrados en la fecha elegida. Excluye propinas y ventas anuladas. |
 | Comisiones del día | Suma de las comisiones guardadas al registrar esos servicios. |
 | Restante antes de otros gastos | Ingresos menos comisiones generadas. Todavía debe cubrir alquiler, insumos, impuestos y demás gastos. |
 | Servicios realizados | Cantidad de líneas de servicio. Una atención con dos servicios cuenta como una atención y dos servicios. |
@@ -47,6 +47,22 @@ Las visitas antiguas sin barbero siguen formando parte de sus ingresos históric
 
 Continúa disponible en recepción y en **Configuración → Cliente de Oro** para el administrador. Se admite cualquier canal de llegada sin alterar la atribución de la venta. Requiere cliente identificado, servicio pagado, campaña publicada y abierta, visita dentro de su vigencia y una participación por cliente. El historial puede confirmar una atención usando su ID de venta, incluso cuando tiene varias líneas. Una línea gratuita no se usa para validar una participación pagada.
 
+## Ventas diarias y alcance del paquete
+
+`panel-ventas.sql` incorpora indicadores de ventas, saldo antes de otros gastos, atenciones, ticket promedio, comisiones y propinas. Incluye evolución por hora, servicios por cantidad/ingresos, rendimiento por barbero, métodos de pago, desglose financiero y resumen para el cierre. El Inicio sigue siendo el resumen operativo sin gráficos.
+
+El administrador consulta **Hoy**, **Ayer** o cualquier fecha individual anterior. **Semana** y **Mes** muestran candado, con una sugerencia discreta sobre análisis histórico para futuros estudios de mercado. El servidor rechaza rangos de varios días en los endpoints de Ventas y en el rendimiento comercial de barberos; cambiar el HTML o llamar la API directamente no amplía el paquete. Equipo mantiene sus consultas de rendimiento por día. Los períodos para liquidar comisiones y el historial individual del cliente mantienen su alcance operativo existente. El superadministrador conserva el análisis extendido para soporte. Su ajuste **Configuración → Módulos → Ventas: análisis semanal y mensual** permite habilitarlo al ampliar el paquete; empieza desactivado para el administrador y una reaplicación no lo restablece.
+
+Los filtros de barbero, concepto, pago y búsqueda seleccionan **ventas completas** que contienen las coincidencias. Una venta con corte y cejas sigue siendo una atención, con dos servicios. Los gráficos, indicadores, tabla paginada y CSV comparten esa selección. Las anuladas se conservan en el registro y exportación, con estado y motivo, y se excluyen de los cálculos. El detalle lateral permite consultar conceptos, descuentos, comisiones aplicadas y anular según permisos.
+
+Configura productos en **Configuración → Catálogo y pagos** seleccionando el tipo **Producto**, su precio y comisión porcentual. Se agregan al registro igual que los servicios; cada línea representa una unidad. Sus comisiones se incluyen en las liquidaciones existentes y conservan el porcentaje original aunque luego cambie el catálogo. Los servicios siguen usando el porcentaje del barbero. Recepción registra propinas y productos sin ver comisiones.
+
+Las propinas se registran por venta y por separado del ingreso comercial; no generan comisión. Los registros históricos anteriores muestran **Sin registrar** cuando no tienen información de propina. El resumen de caja distingue ventas y propinas conocidas por método y no simula una conciliación con dinero recibido. Las comparaciones sin datos suficientes muestran **Sin datos comparables**; si faltan comisiones históricas, se indica que el saldo solo descuenta las conocidas.
+
+No se incorporaron datos de demostración al negocio. Las cifras contables del documento se comprueban con ventas sintéticas individuales en la base de pruebas aislada: $120 en ventas ($115 cortes, $2 cejas, $3 productos), $58,80 comisiones, $61,20 saldo y $1 de propina. La validación contra el Excel real y su importación requieren sus filas individuales. Los registros que solo tengan fecha no deben importarse con horarios inventados; el importador histórico no forma parte de esta entrega.
+
 ## Verificación
+
+Para consultar los roles como columnas dentro de Supabase, ejecuta opcionalmente [usuarios-y-roles.sql](usuarios-y-roles.sql) y abre **Table Editor → public → usuarios_y_roles**. La vista reúne UID, correo, rol asignado y barbero, leyendo las membresías existentes. Es privada para las herramientas administrativas de base de datos y no habilita lectura desde las API de usuarios. No añade columnas a la pantalla hospedada **Authentication → Users**, que tiene su propia interfaz de Supabase. En NATGOLD, el directorio habitual continúa en **Equipo → Personal y accesos**.
 
 `npm test` prueba las migraciones y permisos en PostgreSQL aislado, incluida la actualización de cuentas, cifras diarias, comisiones automáticas, liquidación, reintentos, anulaciones y límites del día. `npm run test:ui` verifica el resumen en escritorio/móvil, el menú reducido, registro con barbero, equipo, recuperación y accesos restringidos con respuestas simuladas. `npm run build` compila el frontend y las rutas públicas.

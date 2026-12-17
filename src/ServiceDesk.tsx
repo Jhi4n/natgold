@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
   ArrowLeftRight, BadgeCheck, Banknote, Check, CheckCircle2, ClipboardList, CreditCard, Globe,
-  Plus, ScanFace, Scissors, Search, Sparkles, UserRound, Wallet, X,
+  Package, Plus, ScanFace, Scissors, Search, Sparkles, UserRound, Wallet, X,
 } from 'lucide-react';
 import { getCheckoutCatalog, recordSaleBatch } from './commerce';
 import type { CatalogBarber, CatalogService, SaleOrder } from './commerce';
@@ -208,6 +208,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
   const [payment, setPayment] = useState<Payment>('cash');
   const [channel, setChannel] = useState<Channel>('unknown');
   const [gold, setGold] = useState(false);
+  const [tip, setTip] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [catalogError, setCatalogError] = useState('');
@@ -253,7 +254,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
   const now = Date.now();
   const resolved = lines.map(line => resolveLine(line, services, barbers, offers, now));
   const focused = resolved.find(row => row.line.id === focusId) ?? resolved[0];
-  const canMarkGold = campaignAllowed && !!client && goldActive && resolved.some(row => (row.amount ?? 0)>0);
+  const canMarkGold = campaignAllowed && !!client && goldActive && resolved.some(row => row.service?.item_kind !== 'product' && (row.amount ?? 0)>0);
   const complete = resolved.every(row => row.service && row.barber && row.amount != null &&
     Number.isFinite(row.amount) && row.amount >= 0 && row.amount <= maxServiceAmount && row.amount === cents(row.amount) / 100 &&
     (!row.line.promotionId || row.promotion));
@@ -261,7 +262,9 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
   const total = lineAmounts.reduce((sum, amount) => sum + amount, 0);
   const subtotal = resolved.reduce((sum, row, index) => sum + Math.max(row.price == null ? 0 : cents(row.price), lineAmounts[index]), 0);
   const commission = owner ? resolved.reduce((sum, row, index) =>
-    sum + Math.round(lineAmounts[index] * cents(row.barber?.commission_percent ?? 0) / 10000), 0) : 0;
+    sum + Math.round(lineAmounts[index] * cents((row.service?.item_kind === 'product' ? row.service.product_commission_percent : row.barber?.commission_percent) ?? 0) / 10000), 0) : 0;
+  const tipAmount = tip === '' ? 0 : Number(tip);
+  const validTip = Number.isFinite(tipAmount) && tipAmount >= 0 && tipAmount <= maxServiceAmount && cents(tipAmount)/100 === tipAmount;
   const lock = busy || loading || !!catalogError || creating;
 
   function selectClient(selected: Client, created = false) {
@@ -291,12 +294,13 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
     setGold(false);
     setError('');
     setReceipt(null);
+    setTip('');
     saleId.current = undefined;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving.current || lock || !complete || !paymentMethods.includes(payment)) return;
+    if (saving.current || lock || !complete || !validTip || !paymentMethods.includes(payment)) return;
     if (resolved.some(row => row.promotion && offerTime(row.promotion.ends) <= Date.now())) {
       setError('Una promoción venció. Actualiza la selección y vuelve a intentar.');
       return;
@@ -308,7 +312,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
     try {
       saleId.current ??= crypto.randomUUID();
       const sale = await recordSaleBatch(saleId.current, {
-        client_id: clientId ?? null, payment_method: payment, channel, gold_eligible: canMarkGold && gold,
+        client_id: clientId ?? null, payment_method: payment, channel, gold_eligible: canMarkGold && gold, tip: tipAmount,
         lines: resolved.map(({ line, amount, promotion }) => ({
           service_id: line.serviceId as number, barber_id: line.barberId, amount: amount as number,
           promotion_id: promotion?.id ?? null,
@@ -318,7 +322,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
       setReceipt(sale);
       onChanged();
     } catch (error) {
-      setError(operationError(error, 'No se pudo guardar la venta. Revisa los precios y vuelve a intentar.', 'panel-operaciones.sql'));
+      setError(operationError(error, 'No se pudo guardar la venta. Revisa los precios y vuelve a intentar.', 'panel-ventas.sql'));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -327,7 +331,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
 
   return <div className="ops desk">
     {receipt && <div className="ops-success desk-receipt" role="status" tabIndex={-1} ref={receiptBanner}><CheckCircle2 size={20} aria-hidden="true"/>
-      <span>Venta registrada · {formatMoney(receipt.amount)} · {owner ? <a href="#ventas">Ver ventas</a> : <a href="#mi-actividad">Mi actividad</a>}</span>
+      <span>Venta registrada · {formatMoney(receipt.amount)}{(receipt.tip ?? 0)>0 && ` + ${formatMoney(receipt.tip ?? 0)} de propina`} · {owner ? <a href="#ventas">Ver ventas</a> : <a href="#mi-actividad">Mi actividad</a>}</span>
     </div>}
     <div className="desk-layout">
       <div className="desk-flow">
@@ -354,7 +358,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
         </DeskStage>
         {creating && <ClientEditor channel={channel} onSaved={created => selectClient(created, true)} onCancel={() => setCreating(false)}/>}
         <form id={formId} className="desk-flow" onSubmit={submit} aria-busy={busy || loading}>
-          <DeskStage number={2} title="Selecciona el servicio">
+          <DeskStage number={2} title="Selecciona servicios o productos">
             {loading && <p role="status">Cargando el catálogo…</p>}
             {catalogError && <p className="ops-error" role="alert">{catalogError} <button type="button" className="ops-button" onClick={onChanged}>Reintentar</button></p>}
             {!loading && !catalogError && !services.length && <p>No hay servicios activos en el catálogo.</p>}
@@ -371,7 +375,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
               </li>)}</ul>}
             {services.length > 0 && <div className="desk-options" role="group" aria-label="Servicios activos">
               {services.map(service => {
-                const Icon = serviceIcons[service.slug as keyof typeof serviceIcons] ?? Scissors;
+                const Icon = service.item_kind === 'product' ? Package : serviceIcons[service.slug as keyof typeof serviceIcons] ?? Scissors;
                 const price = focused.barber?.service_prices[service.id] ?? service.price;
                 const selected = focused.line.serviceId === service.id;
                 return <button type="button" className="desk-choice desk-choice-service" aria-pressed={selected} key={service.id}
@@ -389,7 +393,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
             </div>}
             {lines.length < 20 && focused.service && <div className="desk-add-line">
               <button type="button" className="ops-button" onClick={addLine} disabled={!focused.barber || lock}>
-                <Plus size={17} aria-hidden="true"/> Agregar servicio
+                <Plus size={17} aria-hidden="true"/> Agregar servicio o producto
               </button>
             </div>}
           </DeskStage>
@@ -409,6 +413,8 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
             </div>}
           </DeskStage>
           <DeskStage title="Pago y procedencia">
+            <label>Propina (USD)<input form={formId} type="number" min="0" max={maxServiceAmount} step="0.01" inputMode="decimal" placeholder="0,00" value={tip}
+              disabled={lock} onChange={event => setTip(event.target.value)}/><small>Se registra por separado. No genera comisión y no se suma a las ventas del negocio.</small></label>
             <div className="desk-payment-block">
               <div className="desk-payment">
                 <h3>Método de pago</h3>
@@ -435,7 +441,7 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
                   {focused.validOffers.map(offer => <option key={offer.id} value={offer.id}>{offer.title} · {formatMoney(offer.price ?? 0)}</option>)}
                 </select>
               </label>}
-              {owner && focused.service && !focused.promotion && <label>Precio del servicio (USD)
+              {owner && focused.service && !focused.promotion && <label>Precio aplicado (USD)
                 <input type="number" inputMode="decimal" min="0" max={maxServiceAmount} step="0.01"
                   disabled={lock} placeholder={focused.price == null ? 'Ingresa el importe' : undefined}
                   value={focused.line.override ?? focused.price ?? ''} onChange={event => patchLine({ override: event.target.value })}/>
@@ -460,10 +466,11 @@ export function ServiceDesk({ owner, revision, onChanged, campaignAllowed = true
           <div><dt>Descuento</dt><dd>{formatMoney((subtotal - total) / 100)}</dd></div>
           {owner && <div><dt>Comisión estimada</dt><dd>{formatMoney(commission / 100)}</dd></div>}
         </dl>
-        <div className="desk-total"><strong>Total a cobrar</strong><strong>{formatMoney(total / 100)}</strong></div>
+        <dl className="desk-summary-breakdown"><div><dt>Venta sin propina</dt><dd>{formatMoney(total / 100)}</dd></div><div><dt>Propina</dt><dd>{validTip ? formatMoney(tipAmount) : 'Revisa el importe'}</dd></div></dl>
+        <div className="desk-total"><strong>Total a cobrar</strong><strong>{formatMoney((total + (validTip ? cents(tipAmount) : 0)) / 100)}</strong></div>
         {error && <p className="ops-error" role="alert">{error}</p>}
         <div className="desk-summary-actions">
-          <button type="submit" form={formId} className="admin-primary" disabled={lock || !complete || !paymentMethods.includes(payment)}>
+          <button type="submit" form={formId} className="admin-primary" disabled={lock || !complete || !validTip || !paymentMethods.includes(payment)}>
             <Check size={20} aria-hidden="true"/>{busy ? 'Registrando venta…' : 'Registrar servicio'}
           </button>
           <button type="button" className="ops-button" disabled={busy || (!client && !receipt && lines.length === 1 && !focused.service && !focused.barber)}

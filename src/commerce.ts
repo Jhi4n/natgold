@@ -1,23 +1,25 @@
 import { supabase } from './content';
 import type { Barber, Channel, DateRange, Payment, Sale, Service } from './operations';
 
-export type CatalogService = Service & { price: number | null; active: boolean; duration_minutes: number };
+export type CatalogService = Service & { price: number | null; active: boolean; duration_minutes: number;
+  item_kind?: 'service' | 'product'; product_commission_percent?: number | null };
 export type CatalogBarber = Barber & { photo_url: string | null; service_prices: Record<number, number> };
 export type ServiceDraft = Omit<CatalogService, 'id'> & { id: number | null };
 export type BarberDraft = Omit<CatalogBarber, 'created_at'>;
 export type OrderChannel = Channel | 'tiktok' | 'regular';
 export type SaleLine = Sale & {
   order_id: string | null; line_number: number | null; list_price: number | null; discount_amount: number | null;
+  item_kind?: 'service' | 'product';
 };
 export type SaleOrder = {
   id: string; client_id: string | null; client_name: string | null; payment_method: Payment;
   channel: OrderChannel; created_at: string; voided_at: string | null; void_reason: string | null;
-  amount: number; subtotal: number; discount: number; commission_amount: number | null; lines: SaleLine[];
+  amount: number; subtotal: number; discount: number; commission_amount: number | null; lines: SaleLine[]; tip?: number | null;
 };
 type CheckoutLine = { service_id: number; barber_id: string; amount: number; promotion_id: string | null };
 export type Checkout = {
   client_id: string | null; payment_method: Payment; channel: OrderChannel; gold_eligible: boolean;
-  lines: CheckoutLine[];
+  lines: CheckoutLine[]; tip?: number;
 };
 export type SalesFilters = { barber?: string; service?: number | ''; payment?: Payment | ''; query?: string };
 export type SalesOrders = {
@@ -46,9 +48,10 @@ export const savePaymentMethods = (methods: Payment[]) =>
   request<Payment[]>('save_mvp_payment_methods', { p_methods: methods });
 
 export function saveService(service: ServiceDraft) {
-  return request<CatalogService>('save_mvp_catalog_service', {
+  return request<CatalogService>('save_mvp_catalog_item', {
     p_id: service.id, p_slug: service.slug, p_name: service.name, p_duration: service.duration_minutes,
-    p_active: service.active, p_price: service.price,
+    p_active: service.active, p_price: service.price, p_kind: service.item_kind ?? 'service',
+    p_product_commission: service.product_commission_percent ?? 0,
   });
 }
 
@@ -60,9 +63,9 @@ export function saveBarberProfile(barber: BarberDraft) {
 }
 
 export function recordSaleBatch(id: string, checkout: Checkout) {
-  return request<SaleOrder>('record_mvp_order', {
+  return request<SaleOrder>('record_mvp_checkout', {
     p_id: id, p_client_id: checkout.client_id, p_payment_method: checkout.payment_method,
-    p_channel: checkout.channel, p_gold_eligible: checkout.gold_eligible, p_lines: checkout.lines,
+    p_channel: checkout.channel, p_gold_eligible: checkout.gold_eligible, p_lines: checkout.lines, p_tip: checkout.tip ?? 0,
   });
 }
 

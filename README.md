@@ -43,13 +43,13 @@ Valida los datos estructurados y envía el sitemap en Search Console tras public
 
 ## Panel administrativo
 
-La etapa actual se configura con [ADMINISTRACION.md](ADMINISTRACION.md): un panel operativo para el **Administrador** del local y el **Superadministrador** desarrollador. Incluye Inicio diario sin gráficos, clientes, servicios, ventas, equipo, comisiones automáticas y registro de pagos. El panel básico fue retirado de la navegación; sus datos se conservan. Aplica `panel-administracion.sql` como última migración, después de `panel-equipo.sql`.
+La etapa actual se configura con [ADMINISTRACION.md](ADMINISTRACION.md): un panel operativo para el **Administrador** del local y el **Superadministrador** desarrollador. Incluye Inicio diario sin gráficos, clientes, servicios/productos, análisis de ventas del día, propinas, equipo, comisiones automáticas y registro de pagos. Semana y Mes están bloqueados en Ventas para el paquete del administrador. El panel básico fue retirado de la navegación; sus datos se conservan. Aplica `panel-administracion.sql` después de `panel-equipo.sql` y finalmente [panel-ventas.sql](panel-ventas.sql).
 
 ### Instalación y acceso
 
 1. En un Supabase nuevo, abre **SQL Editor** y ejecuta `content.sql`, `visit.sql`, `reception.sql`, `mvp.sql`, `fidelidad.sql` y `cliente-oro.sql`, en ese orden. Si ya utilizas el panel anterior, empieza en el siguiente paso.
 2. Aplica [panel-operaciones.sql](panel-operaciones.sql), [panel-configuracion.sql](panel-configuracion.sql), [panel-fidelidad.sql](panel-fidelidad.sql), [panel-campanas.sql](panel-campanas.sql) y [panel-reportes.sql](panel-reportes.sql), en ese orden. Las ventas anteriores conservan sus importes y comisiones y aparecen como ventas de un servicio. Las fichas del primer registro de recepción quedan en su archivo histórico.
-3. Aplica `panel-basico.sql`, `panel-oro-canales.sql`, [panel-equipo.sql](panel-equipo.sql) y [panel-administracion.sql](panel-administracion.sql), en ese orden. La última migra el antiguo propietario básico al rol Administrador. Crea la primera cuenta de desarrollador en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
+3. Aplica `panel-basico.sql`, `panel-oro-canales.sql`, [panel-equipo.sql](panel-equipo.sql), [panel-administracion.sql](panel-administracion.sql) y [panel-ventas.sql](panel-ventas.sql), en ese orden. La administración migra el antiguo propietario básico al rol Administrador y Ventas limita sus consultas a un día. Crea la primera cuenta de desarrollador en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
 4. Copia [.env.example](.env.example) a `.env.local` y completa los valores. En Vercel usa las mismas variables con la clave **pública**. Ejecuta `npm install` y `npm run dev` para probar `/?panel=1`. Publica el código después de aplicar las migraciones.
 5. Completa los precios reales y activa los pagos disponibles en **Configuración → Catálogo y pagos**. Agrega o actualiza a los barberos con su comisión y, si aplica, sus precios particulares. El catálogo operativo se instala con los nombres de servicios existentes. El administrador fija sus precios antes de que recepción los pueda cobrar.
 6. Revisa los datos públicos del local en **Configuración → Negocio**. Completa en **Fidelización** el enlace de reseñas, los beneficios y las reglas de sellos cuando estén aprobadas.
@@ -114,6 +114,7 @@ Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en l
 | `panel-fidelidad.sql` | Activaciones atribuidas al QR, reglas de sellos, progreso y canjes. |
 | `panel-campanas.sql` | Un cliente por ciclo, cierre, archivo, reinicio e historial de Cliente de Oro. |
 | `panel-reportes.sql` | Tendencias comerciales, períodos comparables, atribución web y eventos de interacción. |
+| `panel-ventas.sql` | Análisis comercial diario, bloqueo de períodos extendidos, productos, propinas y comisiones por producto. Se aplica después de `panel-administracion.sql`. |
 
 La interfaz usa módulos React y la base es PostgreSQL en Supabase. Supabase Auth identifica a los usuarios y las funciones y políticas verifican sus permisos. Recepción puede consultar su registro de ventas y las fichas necesarias para atender a clientes. El administrador tiene acceso a reportes, comisiones, exportación, configuración y anulaciones. Los códigos y tokens de tarjeta se almacenan como hashes. El registro de varias líneas usa una transacción y un identificador de reintento. Cada comisión puede pertenecer a una sola liquidación.
 

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { dashboardRange } from './adminReports';
 import { periodRange } from './operations';
+import { LockKeyhole } from 'lucide-react';
 import type { DateRange } from './operations';
 
-export function DateFilter({ range, onChange, disabled = false }: {
-  range: DateRange; onChange: (range: DateRange) => void; disabled?: boolean;
+export function DateFilter({ range, onChange, disabled = false, dailyOnly = false }: {
+  range: DateRange; onChange: (range: DateRange) => void; disabled?: boolean; dailyOnly?: boolean;
 }) {
   const [error, setError] = useState('');
   const today = periodRange('today').to;
@@ -20,6 +21,15 @@ export function DateFilter({ range, onChange, disabled = false }: {
     onChange({ from, to });
   }
 
+  if (dailyOnly) return <div className="ops-filter ops-stack">
+    <div className="ops-actions" aria-label="Períodos rápidos">
+      {(['today','yesterday'] as const).map(key => <button className="ops-button" type="button" key={key} disabled={disabled}
+        aria-pressed={range.from === dashboardRange(key).from} onClick={() => onChange(dashboardRange(key))}>{key === 'today' ? 'Hoy' : 'Ayer'}</button>)}
+      {['Semana','Mes'].map(label => <button type="button" key={label} className="ops-button" disabled title="No incluido en el paquete actual"><LockKeyhole size={13} aria-hidden="true"/>{label}</button>)}
+    </div><label>Fecha de rendimiento<input type="date" value={range.to} max={today} required disabled={disabled}
+      onChange={e => { if (e.target.validity.valid && e.target.value) onChange({ from:e.target.value,to:e.target.value }); }}/></label>
+    <small>Consulta el rendimiento de cada día. El análisis de períodos está disponible al ampliar el paquete.</small>
+  </div>;
   return <div className="ops-filter">
     <div className="ops-actions" aria-label="Períodos rápidos">
       {([['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', 'Esta semana'], ['month', 'Este mes'], ['last30', 'Últimos 30 días']] as const).map(([id, label]) => {

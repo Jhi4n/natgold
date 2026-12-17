@@ -6,6 +6,7 @@ export const moduleLabels = {
   basic_customer_history: 'Clientes e historial', website_impact: 'Impacto de la página web',
   golden_customer_campaign: 'Cliente de Oro', barber_management: 'Barberos',
   commission_management: 'Comisiones', advanced_sales: 'Ventas avanzadas',
+  extended_sales_analysis: 'Ventas: análisis semanal y mensual',
   cash_management: 'Control de caja (etapa futura)', advanced_analytics: 'Estadísticas completas',
   advanced_loyalty: 'Fidelización avanzada', accounting: 'Contabilidad (etapa futura)',
   configuration: 'Configuración del desarrollador', promotions: 'Publicaciones y campañas',
@@ -29,6 +30,7 @@ const adminModules: Module[] = ['daily_operation', 'visit_registration', 'advanc
 export function canUse(access: PanelAccess | null, module: Module) {
   if (!access?.role) return false;
   if (access.role === 'owner') return false;
+  if (module === 'extended_sales_analysis') return access.role === 'superadmin' || (access.role === 'admin' && access.modules[module] === true);
   if (module === 'daily_operation') return ['admin', 'superadmin'].includes(access.role) && (access.modules[module] ?? access.role === 'superadmin');
   if (access.role === 'admin' && !adminModules.includes(module)) return false;
   if (access.role === 'barber') return module === 'my_barber_activity' && access.modules[module] === true;

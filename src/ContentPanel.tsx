@@ -10,7 +10,8 @@ import { AdminSettings } from './AdminSettings';
 import { StatisticsPage } from './ControlDashboard';
 import { DailyOperation } from './DailyOperation';
 import { GoldCampaignPanel } from './GoldCampaign';
-import { TeamBarbers, CommissionLedger, SalesOrders } from './CommercialLedger';
+import { TeamBarbers, CommissionLedger } from './CommercialLedger';
+import { SalesDashboard } from './SalesDashboard';
 import { ReceptionPanel } from './ReceptionPanel';
 import { ClientsPage, ServiceDesk } from './ServiceDesk';
 import { VisitCampaignPanel } from './Visit';
@@ -28,7 +29,7 @@ type Access = PanelAccess & { userId: string; failed?: boolean };
 const panelPages = [
   { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, module: 'daily_operation', description: 'Rendimiento del día, ingresos, comisiones y pagos al equipo.' },
   { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: Scissors, module: 'visit_registration', description: 'Selecciona los servicios, asigna al barbero y confirma el pago.' },
-  { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, module: 'advanced_sales', description: 'Consulta servicios cobrados y anulaciones.' },
+  { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, module: 'advanced_sales', description: 'Control y análisis comercial de tu negocio.' },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, module: 'basic_customer_history', description: 'Administra los clientes y consulta su historial de servicios.' },
   { id: 'oro', label: 'Cliente de Oro', short: 'Cliente de Oro', icon: Crown, module: 'golden_customer_campaign', description: 'Consulta las participaciones confirmadas y la entrega del premio.' },
   { id: 'equipo', label: 'Equipo', short: null, icon: Users, module: 'configuration', description: 'Consulta el personal del local y administra sus accesos.' },
@@ -88,13 +89,13 @@ function PromotionsWorkspace({ revision, onChanged, section }: { revision: numbe
 
 function PageLink({ page, active, mobile = false, onSelect }: { page: Page; active?: PanelPage; mobile?: boolean; onSelect?: () => void }) {
   const Icon = page.icon;
-  return <a href={`#${page.id}`} aria-current={page.id === active ? 'page' : undefined} onClick={onSelect}>
+  return <a href={`#${page.id}`} title={page.label} aria-current={page.id === active ? 'page' : undefined} onClick={onSelect}>
     <Icon size={20} aria-hidden="true"/><span>{mobile ? page.short : page.label}</span>
   </a>;
 }
 
-function TeamWorkspace({ currentUser, developer, revision, onChanged, section }: {
-  currentUser: string; developer: boolean; revision: number; onChanged: () => void; section?: string;
+function TeamWorkspace({ currentUser, developer, revision, onChanged, section, extended }: {
+  currentUser: string; developer: boolean; revision: number; onChanged: () => void; section?: string; extended: boolean;
 }) {
   const [tab, setTab] = useState(section === 'barberos' ? 'barbers' : 'users');
   useEffect(() => { setTab(section === 'barberos' ? 'barbers' : 'users'); }, [section]);
@@ -102,7 +103,7 @@ function TeamWorkspace({ currentUser, developer, revision, onChanged, section }:
     <button className="ops-button" type="button" aria-pressed={tab==='users'} onClick={() => setTab('users')}>Personal y accesos</button>
     <button className="ops-button" type="button" aria-pressed={tab==='barbers'} onClick={() => setTab('barbers')}>Barberos y comisiones</button>
   </div>{tab==='users' ? <TeamSettings currentUser={currentUser} developer={developer} revision={revision}/>
-    : <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam/>}</div>;
+    : <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam extended={extended}/>}</div>;
 }
 
 function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
@@ -117,6 +118,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const [revision, setRevision] = useState(0);
   const [more, setMore] = useState(false);
   const [archive, setArchive] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const owner = access?.role === 'superadmin' || access?.role === 'admin';
   const superadmin = access?.role === 'superadmin';
   const admin = superadmin || access?.role === 'admin';
@@ -148,9 +150,9 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     oro: admin ? <GoldCampaignPanel revision={revision} onChanged={onChanged}/>
       : <BasicGoldCampaign revision={revision} onChanged={onChanged} canReward={owner}/>,
     equipo: active === 'equipo' && <TeamWorkspace currentUser={session.user.id} developer={superadmin} revision={revision}
-      onChanged={onChanged} section={requestedId==='barberos' ? 'barberos' : section}/>,
-    barberos: <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam={admin}/>,
-    ventas: <SalesOrders owner={owner} revision={revision} onChanged={onChanged} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
+      onChanged={onChanged} extended={canUse(access,'extended_sales_analysis')} section={requestedId==='barberos' ? 'barberos' : section}/>,
+    barberos: <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam={admin} extended={canUse(access,'extended_sales_analysis')}/>,
+    ventas: <SalesDashboard owner={owner} revision={revision} onChanged={onChanged} extended={canUse(access,'extended_sales_analysis')} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
       initialBarber={active === 'ventas' && section?.startsWith('barbero-') ? section.slice(8) : undefined}/>,
     comisiones: <CommissionLedger revision={revision} onChanged={onChanged}/>,
     promociones: <PromotionsWorkspace revision={revision} onChanged={onChanged} section={active === 'promociones' ? requestedId === 'campana' ? 'visitanos' : section : undefined}/>,
@@ -178,11 +180,13 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     if (active) setOpened(pagesOpened => pagesOpened.includes(active) ? pagesOpened : [...pagesOpened, active]);
   }, [active]);
 
-  return <div className={`admin-workspace${pages.length > 1 ? ' admin-workspace-navigation' : ''}`}>
+  return <div className={`admin-workspace${pages.length > 1 ? ' admin-workspace-navigation' : ''}${collapsed ? ' admin-collapsed' : ''}${active === 'ventas' ? ' admin-sales-workspace' : ''}`}>
     <div className={pages.length ? 'admin-layout' : 'admin-layout admin-layout-empty'}>
       {pages.length > 0 && <aside className="admin-sidebar">
         <div className="admin-sidebar-inner">
           <PanelBrand/>
+          <button type="button" className="admin-collapse" aria-label={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'} aria-expanded={!collapsed}
+            title={collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'} onClick={() => setCollapsed(value => !value)}>{collapsed ? '»' : '«'}<span>Contraer menú</span></button>
           <nav className="admin-nav admin-nav-desktop" aria-label="Secciones del panel">
             {pages.map(page => <PageLink page={page} active={active} key={page.id}/>)}
           </nav>

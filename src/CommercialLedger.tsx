@@ -209,9 +209,9 @@ export function SalesOrders({ owner, revision, onChanged, quickRange, initialBar
   </div>;
 }
 
-export function TeamBarbers({ revision, onChanged, canManageTeam }: { revision: number; onChanged: () => void; canManageTeam: boolean }) {
+export function TeamBarbers({ revision, onChanged, canManageTeam, extended = false }: { revision: number; onChanged: () => void; canManageTeam: boolean; extended?: boolean }) {
   const catalog = useCatalog(revision);
-  const [range, setRange] = useState(() => periodRange('month'));
+  const [range, setRange] = useState(() => periodRange('today'));
   const [activity, setActivity] = useState<SalesSummary | null>(null);
   const [editing, setEditing] = useState<{ id: string; barber?: CatalogBarber } | null>(null);
   const [error, setError] = useState('');
@@ -256,7 +256,7 @@ export function TeamBarbers({ revision, onChanged, canManageTeam }: { revision: 
         <button className="ops-button" disabled={busy || !catalog.value} type="button" onClick={() => setEditing({ id: crypto.randomUUID() })}>
           <Plus size={16} aria-hidden="true"/> Nuevo barbero</button>
       </div></div>
-      <DateFilter range={range} onChange={setRange} disabled={busy}/>
+      <DateFilter range={range} onChange={setRange} disabled={busy} dailyOnly={!extended}/>
     </div>
     {message && <p className="ops-success" role="status">{message}</p>}
     {(catalog.error || error) && <Notice error={catalog.error || error}/>}
@@ -284,7 +284,7 @@ export function TeamBarbers({ revision, onChanged, canManageTeam }: { revision: 
           {barber.photo_url ? <img src={barber.photo_url} referrerPolicy="no-referrer" alt=""/> : <span><UserRound size={21} aria-hidden="true"/></span>}
           <div><h2>{barber.name}</h2><p>{barber.active ? 'Activo' : 'Inactivo'} · {barber.commission_percent}%</p></div></div>
         </div>
-        <dl className="ops-detail-grid"><div><dt>Servicios</dt><dd>{activity ? formatCount(totals?.services ?? 0) : '—'}</dd></div>
+        <dl className="ops-detail-grid"><div><dt>Servicios y productos</dt><dd>{activity ? formatCount(totals?.services ?? 0) : '—'}</dd></div>
           <div><dt>Ingresos</dt><dd>{activity ? formatMoney(totals?.revenue ?? 0) : '—'}</dd></div>
           <div><dt>Comisiones</dt><dd>{activity ? formatMoney(totals?.commissions ?? 0) : '—'}</dd></div></dl>
         <div className="ops-actions"><button className="ops-button" type="button" disabled={busy} onClick={() => setEditing({ id: barber.id, barber })}>Editar perfil</button>

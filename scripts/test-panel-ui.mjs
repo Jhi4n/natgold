@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
@@ -31,12 +31,38 @@ function session(role) {
     expires_at: Math.floor(Date.now()/1000)+3600, user: { id, email: `${role}@test.invalid`, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } };
 }
 async function prepare(role, viewport, { signedIn = true, loseFirstResponse = false, historyVisit = visit, confirmationFailure = null,
-  passwordState = 'ready', modules = role==='admin' || role==='superadmin' ? operationModules : basicModules } = {}) {
+  passwordState = 'ready', salesFailure = false, modules = role==='admin' || role==='superadmin' ? operationModules : basicModules } = {}) {
   const context = await browser.newContext({ viewport });
   if (signedIn) await context.addInitScript(value => localStorage.setItem('sb-natgold-test-auth-token', JSON.stringify(value)), session(role));
   const page = await context.newPage();
   const calls = [];
   const errors = [];
+  const line=(id,service,name,amount,kind='service')=>({ id,service_id:service,service_name:name,barber_id:'barber-1',barber_name:'Barbero de prueba',
+    amount,commission_amount:Math.round(amount*(kind==='product'?.1:.4)*100)/100,commission_percent:kind==='product'?10:40,item_kind:kind });
+  const sales=[{ id:'sales-1',client_name:'Cliente diario',payment_method:'cash',tip:1,lines:[line('sl-1',0,'Corte de cabello',12)] },
+    { id:'sales-2',client_name:'Cliente transferencia',payment_method:'transfer',tip:0,lines:[line('sl-2',0,'Corte de cabello',8),line('sl-3',1,'Cejas',1)] },
+    { id:'sales-3',client_name:'Cliente producto',payment_method:'cash',tip:null,lines:[line('sl-4',2,'Pomada',3,'product')] }]
+    .map(s=>({ ...s,client_id:null,channel:'walk_in',created_at:new Date().toISOString(),voided_at:null,void_reason:null,
+      amount:s.lines.reduce((a,l)=>a+l.amount,0),subtotal:s.lines.reduce((a,l)=>a+l.amount,0),discount:0,
+      commission_amount:s.lines.reduce((a,l)=>a+Math.round(l.commission_amount*100),0)/100 }));
+  function salesResponse(body) {
+    const selected=sales.filter(s=>(!body.p_payment_method||s.payment_method===body.p_payment_method)
+      && (!body.p_barber_id||s.lines.some(l=>l.barber_id===body.p_barber_id))
+      && (body.p_service_id==null||s.lines.some(l=>l.service_id===body.p_service_id))
+      && (!body.p_query||[s.client_name,...s.lines.flatMap(l=>[l.service_name,l.barber_name])].join(' ').toLowerCase().includes(body.p_query.toLowerCase())));
+    const valid=selected.filter(s=>!s.voided_at); const lines=valid.flatMap(s=>s.lines);
+    const sum=(rows,key)=>rows.reduce((a,s)=>a+Math.round((s[key]??0)*100),0)/100;
+    const revenue=sum(valid,'amount'),commissions=sum(lines,'commission_amount'),visits=valid.length;
+    const stats={ revenue,commissions,balance:Math.round((revenue-commissions)*100)/100,service_commissions:sum(lines.filter(l=>l.item_kind==='service'),'commission_amount'),
+      product_commissions:sum(lines.filter(l=>l.item_kind==='product'),'commission_amount'),service_revenue:sum(lines.filter(l=>l.item_kind==='service'),'amount'),
+      product_revenue:sum(lines.filter(l=>l.item_kind==='product'),'amount'),discounts:0,services:lines.filter(l=>l.item_kind==='service').length,
+      visits,unique_clients:0,unidentified_visits:visits,average_ticket:visits?Math.round(revenue/visits*100)/100:0,tips:sum(valid,'tip'),missing_tips:valid.filter(s=>s.tip===null).length,missing_commissions:0,
+      series:visits?[{label:'09:00',revenue,commissions,balance:Math.round((revenue-commissions)*100)/100,visits}]:[],
+      by_service:[...new Set(lines.map(l=>l.service_id))].map(id=>{const rows=lines.filter(l=>l.service_id===id);return{service_id:id,name:rows[0].service_name,item_kind:rows[0].item_kind,quantity:rows.length,revenue:sum(rows,'amount')};}),
+      by_barber:visits?[{barber_id:'barber-1',name:'Barbero de prueba',photo_url:null,visits,revenue,commissions}]:[],
+      by_payment:[...new Set(valid.map(s=>s.payment_method))].map(method=>{const rows=valid.filter(s=>s.payment_method===method);return{payment_method:method,visits:rows.length,revenue:sum(rows,'amount'),tips:sum(rows,'tip'),missing_tips:rows.filter(s=>s.tip===null).length};}) };
+    return {current:stats,previous:{...stats,visits:0},register:{total:selected.length,orders:selected.slice(body.p_offset,body.p_offset+body.p_limit)}};
+  }
   const team = {
     members: [
       { id: 'user-reception', email: 'recepcion@test.invalid', team_role: 'reception', barber_id: null, password_pending: false },
@@ -68,6 +94,12 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
     else if (path.startsWith('/rest/v1/rpc/')) {
       const name = path.split('/').pop(); calls.push({ name, body });
       switch (name) {
+        case 'get_sales_dashboard':
+          if(salesFailure) { await route.fulfill({status:500,json:{message:'No se pudieron consultar las ventas.'}});return; }
+          data=salesResponse(body);break;
+        case 'void_mvp_order': {
+          const order=sales.find(s=>s.id===body.p_id);order.voided_at=new Date().toISOString();order.void_reason=body.p_reason;data=order;break;
+        }
         case 'get_panel_access': data = passwordState === 'ready' ? { role, modules, password_state: passwordState }
           : { role: null, modules: {}, password_state: passwordState }; break;
         case 'get_panel_team': data = team; break;
@@ -76,7 +108,8 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
           by_barber: [{ id: 'barber-1', name: 'Barbero de prueba', services: 5, revenue: 100, commissions: 40 }],
           by_payment: [{ payment_method: 'cash', visits: 2, amount: 60 }, { payment_method: 'card', visits: 2, amount: 40 }],
           recent_orders: [{ id: 'order-1', created_at: visit.created_at, client_name: 'Cliente del día', services: 'Corte de cabello', payment_method: 'cash', amount: 20 }] }; break;
-        case 'get_mvp_checkout_catalog': data = { services: [{ id: 0, name: 'Corte de cabello', slug: 'corte', active: true, price: 20, duration_minutes: 35 }],
+        case 'get_mvp_checkout_catalog': data = { services: [{ id: 0, name: 'Corte de cabello', slug: 'corte', active: true, price: 20, duration_minutes: 35 },
+          { id:2,name:'Pomada',slug:'pomada',active:true,price:3,duration_minutes:0,item_kind:'product',product_commission_percent:role==='reception'?null:10 }],
           barbers: [{ id: 'barber-1', name: 'Barbero de prueba', active: true, commission_percent: role==='reception' ? null : 40, service_prices: {}, photo_url: null }],
           payment_methods: ['cash','card'] }; break;
         case 'search_mvp_clients': data = [{ id:'client-1',name:'Cliente de prueba',phone:null,contact_opt_in:null,
@@ -84,9 +117,9 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
         case 'get_mvp_client_history': data = { visits:1,last_visit:visit.created_at,total_spent:20,usual_barber:'Barbero de prueba',services:[] }; break;
         case 'get_mvp_client_metrics': data = { registered:1,new_this_month:1,returning:0,web_clients:0 }; break;
         case 'get_mvp_dashboard': data = { by_barber: [] }; break;
-        case 'record_mvp_order':
+        case 'record_mvp_checkout':
           if (lose) { lose=false; await route.abort('failed'); return; }
-          data = { id: body.p_id, amount: 20, lines: [] }; break;
+          data = { id: body.p_id, amount:body.p_lines.reduce((sum,l)=>sum+l.amount,0),tip:body.p_tip,lines:[] }; break;
         case 'get_my_barber_activity': data = { name: 'Barbero de prueba', services: 2, generated: 15, pending: 5, paid: 10,
           line_count: 1, payment_count: 0, lines: [{ id: 'line-1', created_at: visit.created_at, service_name: 'Corte de prueba', commission: 5, status: 'pending' }], payments: [] }; break;
         case 'get_my_checkout_activity': data = { visits: 1, services: 2, collected: 35,
@@ -164,7 +197,7 @@ try {
     await page.getByRole('alert').waitFor();
     await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
     await page.getByText('Venta registrada ·', { exact:false }).waitFor();
-    const records=calls.filter(call=>call.name==='record_mvp_order');
+    const records=calls.filter(call=>call.name==='record_mvp_checkout');
     check(records.length,2); check(records[0].body,records[1].body,'Checkout retry preserves its ID and service lines');
     check(records[0].body.p_lines[0].barber_id,'barber-1','Every new service has a responsible barber');
     check(calls.some(call=>call.name==='record_basic_visit'),false,'Retired visit form is never used');
@@ -352,8 +385,114 @@ try {
     await page.screenshot({ path: '.test-artifacts/qr-mobile.png', fullPage: true });
     check(errors,[]); await context.close();
   }
+  {
+    const {page,context,calls,errors}=await prepare('admin',{width:1680,height:1000});
+    await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
+    await page.getByRole('heading',{name:'Registro de ventas del día',exact:true}).waitFor();
+    await page.locator('.sales-table tbody tr').first().waitFor();
+    check(await page.getByRole('button',{name:'Semana: no incluido en el paquete actual'}).isDisabled(),true);
+    check(await page.getByRole('button',{name:'Mes: no incluido en el paquete actual'}).isDisabled(),true);
+    check(await page.getByText(/futuros estudios de mercado/).count(),1,'Upgrade message remains subtle and contextual');
+    check(calls.filter(c=>c.name==='get_sales_dashboard').every(c=>c.body.p_from===c.body.p_to),true,'Sales starts in daily mode');
+    check(await page.getByLabel('Desde',{exact:true}).count(),0,'Daily plan has no custom multi-day range');
+    check(await page.locator('.sales-kpis dd').allTextContents(),['$24,00','$15,30','3','$8,00','$8,70','$1,00']);
+    check(await page.evaluate(async()=>(await import('/src/salesAnalysis.ts')).ticket(2.01,2)),1.01,'Barber ticket rounds from integer cents consistently with PostgreSQL');
+    check(await page.locator('.sales-table tbody tr').count(),3);
+    check(await page.getByText('Sin datos comparables',{exact:true}).count(),6);
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Sales dashboard fits desktop');
+    await page.getByRole('button',{name:'Contraer menú lateral'}).click();
+    check(await page.locator('.admin-workspace').evaluate(e=>e.classList.contains('admin-collapsed')),true);
+    await page.getByRole('button',{name:'Expandir menú lateral'}).click();
+    await page.screenshot({path:'.test-artifacts/sales-desktop.png',fullPage:true});
+    const currentDay=await page.getByLabel('Fecha de ventas',{exact:true}).inputValue();
+    const yesterdayResponse=page.waitForResponse(r=>r.url().endsWith('/rpc/get_sales_dashboard') && r.request().postDataJSON().p_from!==currentDay);
+    await page.getByRole('button',{name:'Ayer',exact:true}).click();await yesterdayResponse;
+    await page.getByRole('button',{name:'Hoy',exact:true}).click();
+    await page.locator('.sales-table tbody tr').first().waitFor();
+    const barberResponse=page.waitForResponse(r=>r.url().endsWith('/rpc/get_sales_dashboard') && r.request().postDataJSON().p_barber_id==='barber-1');
+    await page.getByRole('button',{name:'Filtrar ventas de Barbero de prueba'}).click();await barberResponse;
+    await page.getByRole('button',{name:/^Transferencia \$9,00/}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('.sales-table tbody tr').length===1);
+    check(await page.locator('.sales-table tbody tr').count(),1,'Payment cross-filter updates the register');
+    check(calls.filter(c=>c.name==='get_sales_dashboard').at(-1).body.p_payment_method,'transfer');
+    const downloadEvent=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Exportar CSV'}).click();
+    const download=await downloadEvent;const csv=await readFile(await download.path(),'utf8');
+    check(csv.includes('Cliente transferencia')&&!csv.includes('Cliente diario'),true,'CSV respects combined dashboard filters');
+    const clearResponse=page.waitForResponse(r=>r.url().endsWith('/rpc/get_sales_dashboard')&&!r.request().postDataJSON().p_payment_method&&!r.request().postDataJSON().p_barber_id);
+    await page.getByRole('button',{name:'Limpiar filtros'}).click();await clearResponse;
+    await page.getByLabel('Buscar ventas',{exact:true}).fill('no-such-client');
+    await page.getByText('Sin ventas para la fecha y los filtros seleccionados.').waitFor();
+    check(await page.locator('.sales-kpis dd').first().textContent(),'$0,00');
+    await page.getByRole('button',{name:'Limpiar filtros'}).click();
+    await page.getByRole('button',{name:'Ver detalle de venta de Cliente diario',exact:true}).click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('button',{name:'Anular venta',exact:true}).click();
+    await page.getByLabel('Motivo de anulación').fill('Registro de prueba duplicado');
+    await page.getByRole('button',{name:'Confirmar anulación'}).click();
+    await page.getByText('Venta anulada. Los indicadores y las comisiones se han actualizado.').waitFor();
+    check(calls.find(c=>c.name==='void_mvp_order').body.p_reason,'Registro de prueba duplicado');
+    await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('.sales-kpis dd')?.textContent==='$12,00');
+    check(errors,[]);await context.close();
+  }
+  {
+    const {page,context,errors}=await prepare('admin',mobile);
+    await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
+    await page.locator('.sales-table tbody tr').first().waitFor();
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Sales fits mobile without horizontal page scrolling');
+    check(await page.locator('.sales-table tbody tr').first().evaluate(e=>getComputedStyle(e).display),'grid','Mobile register uses compact cards');
+    await page.getByLabel('Indicador de evolución').selectOption('commissions');
+    await page.getByLabel('Distribución de servicios').selectOption('revenue');
+    await page.getByLabel('Ordenar barberos').selectOption('commissions');
+    await page.getByText('Resumen para el cierre diario',{exact:false}).click();
+    await page.getByText('Importes registrados; la conciliación con el dinero recibido está pendiente.',{exact:false}).waitFor();
+    await page.screenshot({path:'.test-artifacts/sales-mobile.png',fullPage:true});
+    await page.getByRole('button',{name:'Ver detalle de venta de Cliente transferencia'}).click();
+    check(await page.getByRole('dialog').evaluate(e=>e.getBoundingClientRect().width<=innerWidth),true,'Detail drawer fits a mobile viewport');
+    await page.keyboard.press('Escape');check(await page.getByRole('dialog').count(),0);
+    check(errors,[]);await context.close();
+  }
+  {
+    const {page,context,calls,errors}=await prepare('superadmin',desktop);
+    await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
+    await page.getByRole('button',{name:'Esta semana',exact:true}).click();
+    await page.locator('.sales-table tbody tr').first().waitFor();
+    check(calls.filter(c=>c.name==='get_sales_dashboard').some(c=>c.body.p_from!==c.body.p_to),true,'Developer retains extended review access');
+    check(errors,[]);await context.close();
+  }
+  {
+    const {page,context,calls,errors}=await prepare('admin',desktop);
+    await page.goto('http://127.0.0.1:4179/?panel=1#equipo/barberos');
+    await page.getByRole('heading',{name:'Rendimiento de barberos',exact:true}).waitFor();
+    await page.getByLabel('Fecha de rendimiento',{exact:true}).waitFor();
+    check(await page.getByRole('button',{name:'Semana',exact:true}).isDisabled(),true);
+    check(await page.getByRole('button',{name:'Mes',exact:true}).isDisabled(),true);
+    check(calls.filter(c=>c.name==='get_mvp_dashboard').every(c=>c.body.p_from===c.body.p_to),true,'Team performance cannot bypass the daily package');
+    check(errors,[]);await context.close();
+  }
+  {
+    const {page,context,calls,errors}=await prepare('admin',mobile);
+    await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
+    await page.getByRole('group',{name:'Servicios activos'}).getByRole('button',{name:/Pomada/}).click();
+    await page.getByLabel('Propina (USD)',{exact:false}).fill('1');
+    check(await page.locator('.desk-total').textContent(),'Total a cobrar$4,00','Checkout separates product value and tip');
+    check(await page.locator('.desk-summary').getByText('$0,30',{exact:true}).count(),1,'Product commission estimate uses its catalog percentage');
+    await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
+    await page.getByText('Venta registrada · $3,00 + $1,00 de propina',{exact:false}).waitFor();
+    const body=calls.find(c=>c.name==='record_mvp_checkout').body;
+    check([body.p_lines[0].service_id,body.p_lines[0].amount,body.p_tip],[2,3,1],'Tip travels independently from product revenue');
+    check(errors,[]);await context.close();
+  }
+  {
+    const {page,context,errors}=await prepare('admin',mobile,{salesFailure:true});
+    await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
+    await page.getByRole('alert').waitFor();check(await page.getByRole('button',{name:'Reintentar',exact:true}).count(),1);
+    check(await page.locator('.sales-kpis').count(),0,'Failure never displays invented zero metrics');
+    check(errors,[]);await context.close();
+  }
   console.log(`Panel UI: ${checks} checks passed (desktop and mobile).`);
 } catch (error) {
-  console.error('Panel UI test failed:', error.message);
+  console.error('Panel UI test failed:', error.stack || error.message);
   process.exitCode = 1;
 } finally { await browser?.close(); await server.close(); }

@@ -537,8 +537,142 @@ try {
     await sql('select public.confirm_basic_gold_visit($1)',[uid(813)]);
     check((await value('select public.get_basic_gold_campaign() as value')).valid_visits,1,'History accepts the checkout ID without duplicating participation');
   },developerSession);
+  await db.exec('reset role');
+  const directorySql=await readFile(new URL('../usuarios-y-roles.sql',import.meta.url),'utf8');
+  await db.exec(directorySql);
+  await db.exec(directorySql);
+  check(await value('select rol as value from public.usuarios_y_roles where uid=$1',[accounts.superadmin]),'superadmin','Directory uses the developer membership first');
+  check(await value('select rol as value from public.usuarios_y_roles where uid=$1',[accounts.legacyOwner]),'admin');
+  check(await value('select rol as value from public.usuarios_y_roles where uid=$1',[accounts.reception]),'reception');
+  check(await value('select rol as value from public.usuarios_y_roles where uid=$1',[accounts.barber]),'sin_acceso','Revoked accounts appear without panel access');
+  check(await value('select barbero as value from public.usuarios_y_roles where uid=$1',[accounts.otherBarber]),'Otro barbero');
+  await sql("insert into public.panel_members(user_id,role) values($1,'reception')",[accounts.barber]);
+  check(await value('select rol as value from public.usuarios_y_roles where uid=$1',[accounts.barber]),'reception','Directory reflects role changes immediately without metadata copies');
+  for(const role of ['anon','admin','reception']) {
+    await as(role,async()=>{await denied('select * from public.usuarios_y_roles');},role==='admin'?nextSession:null);
+  }
+  await db.exec('reset role');
+  const salesMigration=await readFile(new URL('../panel-ventas.sql',import.meta.url),'utf8');
+  await db.exec(salesMigration); await db.exec(salesMigration);
+  const dashboard='select public.get_sales_dashboard($1,$2,null,null,null,null,0,20,\'newest\') as value';
+  await as('admin',async()=>{
+    check(await value("select public.panel_can('extended_sales_analysis') as value"),false,'Daily sales package is the default');
+    await denied(dashboard,['2000-01-01',today]);
+    await denied('select public.get_mvp_orders($1,$2)',['2000-01-01',today]);
+    await denied('select public.get_mvp_dashboard($1,$2)',['2000-01-01',today]);
+    await denied('select public.get_mvp_sales($1,$2)',['2000-01-01',today]);
+    await denied(dashboard,[null,null],'22023');
+    await denied(dashboard,['infinity','infinity'],'22023');
+    await denied(dashboard,[today,'2999-01-01'],'22023');
+    check(typeof await value(dashboard,[today,today]),'object');
+    const customer=(await sql("select id from public.search_mvp_clients('Cliente Uno') limit 1")).rows[0];
+    check(Array.isArray((await sql('select public.get_mvp_sales(null,null,null,$1)',[customer.id])).rows),true,'Individual customer history retains its full date scope');
+    await denied('select public.sales_analysis_range($1,$2,null,null,null,null)',[today,today]);
+  },nextSession);
+  for(const restricted of ['anon','reception','barber','outsider']) await as(restricted,async()=>{
+    await denied(dashboard,[today,today]);
+  },restricted==='barber'?barberSession:null);
+  await as('superadmin',async()=>{
+    check(typeof await value(dashboard,['2000-01-01',today]),'object','Developer can inspect extended periods');
+  },developerSession);
+
+  // Synthetic row-level fixture, NOT a historical Excel import or demo data.
+  // Reproduces the supplied accounting case entirely from individual checkouts.
+  const fixtureDay='2026-12-10';
+  const fixtureBarbers=[uid(901),uid(902),uid(903)];
+  const services={};
+  await as('superadmin',async()=>{
+    for(const [i,name] of ['Darling','Aaron','Iker'].entries()) await sql('select public.save_mvp_barber($1,$2,true,50)',[fixtureBarbers[i],name]);
+    for(const [slug,name,price,kind,percent] of [['test-premium','Premium prueba',8,'service',0],['test-plus','Plus prueba',7,'service',0],['test-cejas','Cejas prueba',1,'service',0],['test-producto','Producto prueba',3,'product',10]]) {
+      const item=await value('select public.save_mvp_catalog_item(null,$1,$2,30,true,$3,$4,$5) as value',[slug,name,price,kind,percent]);
+      services[slug]=item.id;
+    }
+  },developerSession);
+  const fixtureOrders=[];
+  const fixtureCheckout='select public.record_mvp_checkout($1,null,$2,\'walk_in\',false,$3::jsonb,$4) as value';
+  await as('admin',async()=>{
+    for(let i=0;i<15;i++) {
+      const b=i<10?0:i<13?1:2;
+      const premium=i<6 || i===10 || i===11 || i===13;
+      const amount=i<9?7:i===9?8:i<12?10:8;
+      const lines=[{service_id:services[premium?'test-premium':'test-plus'],barber_id:fixtureBarbers[b],amount}];
+      if(i<2) lines.push({service_id:services['test-cejas'],barber_id:fixtureBarbers[b],amount:1});
+      if(i===10) lines.push({service_id:services['test-producto'],barber_id:fixtureBarbers[b],amount:3});
+      const args=[uid(920+i),i>=13?'transfer':'cash',JSON.stringify(lines),i===0?1:0];
+      const order=await value(fixtureCheckout,args); fixtureOrders.push(order);
+      if(i===10) {
+        check(order.lines.find(l=>l.item_kind==='product').commission_amount,.3,'Product uses its catalog commission snapshot');
+        check(await value(fixtureCheckout,args),order,'Retry includes tip in the idempotency contract');
+        await denied(fixtureCheckout,[...args.slice(0,3),1],'40001');
+      }
+    }
+    await denied(fixtureCheckout,[uid(940),'cash',JSON.stringify([{service_id:0,barber_id:fixtureBarbers[0],amount:1}]),-.01],'22023');
+  },nextSession);
+  await db.exec('reset role');
+  // Test-only timestamps let this case coexist with other database checks.
+  for(const [i,order] of fixtureOrders.entries()) {
+    await sql("update public.mvp_sales set created_at=($2::date::timestamp+interval '9 hours'+$3*interval '20 minutes') at time zone 'America/Guayaquil' where order_id=$1",[order.id,fixtureDay,i]);
+  }
+  const fixtureDashboard=`select public.get_sales_dashboard($1,$1,$2,null,null,null,0,20,'newest') as value`;
+  // Restrict via the unique fixture service prefix without using a client fixture.
+  const fixtureQuery=`select public.get_sales_dashboard($1,$1,null,null,null,'prueba',0,20,'newest') as value`;
+  await as('admin',async()=>{
+    const data=await value(fixtureQuery,[fixtureDay]); const s=data.current;
+    check([s.revenue,s.service_revenue,s.product_revenue,s.service_commissions,s.product_commissions,s.commissions,s.balance,s.tips,s.visits,s.average_ticket],
+      [120,117,3,58.5,.3,58.8,61.2,1,15,8],'Totals come from line snapshots; tips are excluded from revenue');
+    check(s.by_service.filter(x=>['Premium prueba','Plus prueba'].includes(x.name)).reduce((a,x)=>a+x.revenue,0),115);
+    check(s.by_service.find(x=>x.name==='Cejas prueba').revenue,2);
+    check(s.by_service.find(x=>x.name==='Premium prueba').quantity,9);
+    check(s.by_service.find(x=>x.name==='Plus prueba').quantity,6);
+    check(s.by_service.find(x=>x.name==='Cejas prueba').quantity,2);
+    check(s.by_payment.map(p=>[p.payment_method,p.revenue]),[['cash',104],['transfer',16]]);
+    check(s.by_barber.map(b=>[b.name,b.visits,b.revenue,b.commissions]),[['Darling',10,73,36.5],['Aaron',3,31,14.3],['Iker',2,16,8]]);
+    check(s.series.reduce((a,b)=>a+b.revenue,0),120,'Chart and KPIs share selection');
+    check(data.register.orders.reduce((a,o)=>a+o.amount,0),120,'Register and KPIs share selection');
+    check(s.missing_tips,0); check(s.unidentified_visits,15);
+    check(s.missing_commissions,0);
+    const home=await value('select public.get_daily_operation($1) as value',[fixtureDay]);
+    check(home.by_barber.filter(b=>fixtureBarbers.includes(b.id)).reduce((a,b)=>a+b.services,0),17,'Home service count excludes products without losing their revenue');
+    const filtered=await value(fixtureDashboard,[fixtureDay,fixtureBarbers[1]]);
+    check([filtered.current.revenue,filtered.current.visits,filtered.register.total],[31,3,3]);
+    const combined=await value("select public.get_sales_dashboard($1,$1,$2,$3,'cash',null,0,20,'highest') as value",[fixtureDay,fixtureBarbers[1],services['test-producto']]);
+    check([combined.current.revenue,combined.current.visits,combined.register.orders[0].amount],[13,1,13],'Combined filters include the complete checkout exactly once');
+    const sorted=await value("select public.get_sales_dashboard($1,$1,null,null,null,'prueba',0,2,'highest') as value",[fixtureDay]);
+    check(sorted.register.orders.map(o=>o.amount),[13,10],'Ordering is applied before pagination');
+    const empty=await value("select public.get_sales_dashboard($1,$1,null,null,null,'no-such-fixture',0,20,'newest') as value",[fixtureDay]);
+    check([empty.current.revenue,empty.current.average_ticket,empty.register.total],[0,0,0]);
+    const product=fixtureOrders[10].lines.find(l=>l.item_kind==='product');
+    await sql('select public.save_mvp_catalog_item($1,\'test-producto\',\'Producto renombrado\',30,true,10,\'product\',20)',[services['test-producto']]);
+    const snapshot=await value(fixtureDashboard,[fixtureDay,fixtureBarbers[1]]);
+    check(snapshot.current.product_commissions,.3,'Catalog changes do not rewrite commissions');
+    check(snapshot.current.product_revenue,3,'Catalog changes do not rewrite prices');
+    await denied('select public.save_mvp_catalog_item($1,\'test-producto\',\'Producto\',30,true,10,\'service\',0)',[services['test-producto']],'22023');
+    const ledger=await value('select public.get_mvp_commission_ledger($1,$1,$2) as value',[fixtureDay,fixtureBarbers[1]]);
+    check(ledger.lines.find(l=>l.id===product.id).commission_amount,.3,'Product commissions flow into the payout ledger');
+    await sql('select public.void_mvp_order($1,\'Prueba de anulación\')',[fixtureOrders[0].id]);
+    const voided=await value(fixtureDashboard,[fixtureDay,fixtureBarbers[0]]);
+    check([voided.current.revenue,voided.current.visits,voided.current.tips,voided.register.total],[65,9,0,10],'Voiding excludes the checkout and its tip, preserves register trace');
+  },nextSession);
+  await as('reception',async()=>{
+    const catalog=await value('select public.get_mvp_checkout_catalog() as value');
+    check(catalog.services.find(s=>s.id===services['test-producto']).product_commission_percent,null,'Reception cannot see product commission rules');
+    await denied('select product_commission_percent from public.mvp_services');
+    check((await sql('select id,name,item_kind from public.mvp_services')).rows.length>0,true,'Reception retains readable service metadata');
+    const lines=JSON.stringify([{service_id:services['test-producto'],barber_id:fixtureBarbers[0],amount:10}]);
+    const order=await value(fixtureCheckout,[uid(950),'cash',lines,2]);
+    check(order.commission_amount,null); check(order.tip,2); check(order.lines[0].item_kind,'product');
+    await denied('select public.save_panel_module(\'extended_sales_analysis\',true)');
+  });
+  await as('superadmin',async()=>{
+    await sql("select public.save_panel_module('extended_sales_analysis',true)");
+  },developerSession);
+  await as('admin',async()=>{
+    check(typeof await value(dashboard,['2000-01-01',today]),'object','Future entitlement unlocks extended periods without code changes');
+  },nextSession);
+  await db.exec('reset role'); await db.exec(salesMigration);
+  await as('admin',async()=>{check(await value("select public.panel_can('extended_sales_analysis') as value"),true,'Reapplying does not reset the purchased entitlement');},nextSession);
   console.log(`Panel: ${checks} checks passed.`);
 } catch (error) {
-  console.error('Panel test failed:', error.message, error.code || '', error.where || '', error.query || '');
+  console.error('Panel test failed:', error.message, error.code || '', error.where || '', error.query?.slice(0,500) || '');
   process.exitCode = 1;
 } finally { await db.close(); }

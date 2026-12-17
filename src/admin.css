@@ -146,6 +146,16 @@
 }
 
 .admin-layout-empty { grid-template-columns: minmax(0, 1fr); }
+.admin-sales-workspace { background:#0d0d0d; }
+.admin-collapse { display:flex; gap:12px; align-items:center; color:#bdb8ae; background:transparent; border:1px solid #39352d; border-radius:8px; padding:5px 12px; margin:0 0 14px; font-size:20px; cursor:pointer; }
+.admin-collapse span { font-size:11px; }
+@media(min-width:761px) {
+  .admin-collapsed .admin-layout { grid-template-columns:76px minmax(0,1fr); }
+  .admin-collapsed .admin-sidebar .admin-brand strong,.admin-collapsed .admin-sidebar .admin-brand small,
+  .admin-collapsed .admin-nav-desktop a span,.admin-collapsed .admin-collapse span,.admin-collapsed .admin-sidebar-footer { display:none; }
+  .admin-collapsed .admin-nav-desktop a { justify-content:center; padding:10px; }
+  .admin-collapsed .admin-collapse { justify-content:center; }
+}
 .admin-sidebar {
   border-right: 1px solid var(--admin-line);
   background: #151516;

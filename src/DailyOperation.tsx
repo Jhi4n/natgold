@@ -42,7 +42,7 @@ export function DailyOperation({ revision }: { revision: number }) {
     {!data && !error && <p role="status">Consultando la operación del día…</p>}
     {data && <>
       <dl className="daily-metrics">
-        <div className="ops-card"><dt>Ingresos cobrados</dt><dd>{formatMoney(data.revenue)}</dd><small>{formatCount(data.visits)} atenciones registradas</small></div>
+        <div className="ops-card"><dt>Ingresos cobrados</dt><dd>{formatMoney(data.revenue)}</dd><small>{formatCount(data.visits)} atenciones · Sin propinas</small></div>
         <div className="ops-card"><dt>Comisiones del día</dt><dd>{formatMoney(data.commissions)}</dd><small>Calculadas al registrar cada servicio</small></div>
         <div className="ops-card daily-remaining"><dt>Restante antes de otros gastos</dt><dd>{formatMoney(data.after_commissions)}</dd><small>Ingresos menos comisiones generadas</small></div>
         <div className="ops-card"><dt>Servicios realizados</dt><dd>{formatCount(data.services)}</dd><small>{formatCount(data.identified_clients)} clientes identificados</small></div>

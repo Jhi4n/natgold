@@ -94,7 +94,7 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
       setMessage(description);
       onChanged();
     } catch (error) {
-      setError(requestError(error, 'No se pudo guardar la configuración. Verifica los valores ingresados.', 'panel-operaciones.sql'));
+      setError(requestError(error, 'No se pudo guardar la configuración. Verifica los valores ingresados.', 'panel-ventas.sql'));
     } finally {
       setBusy(false);
     }
@@ -110,9 +110,10 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
     const slug = existing?.slug ?? name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     void update(async () => {
       await saveService({ id: existing?.id ?? null, slug, name, active: data.has('active'),
-        price: price === '' ? null : Number(price), duration_minutes: Number(data.get('duration')) });
+        price: price === '' ? null : Number(price), duration_minutes: Number(data.get('duration')),
+        item_kind: String(data.get('kind')) as 'service' | 'product', product_commission_percent: Number(data.get('productCommission')) });
       setEditing(null);
-    }, 'Servicio guardado.');
+    }, 'Concepto del catálogo guardado.');
   }
 
   function submitPayments(event: FormEvent<HTMLFormElement>) {
@@ -125,29 +126,31 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
   const draft = editing === 'new' ? null : editing;
   return <div className="ops-stack">
     <section className="ops-card ops-stack">
-      <div className="ops-card-heading"><h2>Catálogo de servicios</h2>
-        <button type="button" className="ops-button" disabled={busy || !catalog} onClick={() => setEditing('new')}><Plus size={17} aria-hidden="true"/> Nuevo servicio</button>
+      <div className="ops-card-heading"><h2>Catálogo de servicios y productos</h2>
+        <button type="button" className="ops-button" disabled={busy || !catalog} onClick={() => setEditing('new')}><Plus size={17} aria-hidden="true"/> Nuevo concepto</button>
       </div>
       {!catalog && !error && <p role="status">Cargando catálogo…</p>}
       {catalog && <div className="ops-table-wrap" tabIndex={0} aria-label="Catálogo">
         <table><thead><tr><th>Servicio</th><th>Precio</th><th>Duración</th><th>Estado</th><th>Edición</th></tr></thead>
           <tbody>{catalog.services.map(service => <tr key={service.id}>
-            <td><strong>{service.name}</strong></td><td>{service.price == null ? 'Por configurar' : formatMoney(service.price)}</td>
-            <td>{service.duration_minutes} min</td><td>{service.active ? 'Activo' : 'Inactivo'}</td>
+            <td><strong>{service.name}</strong><small>{service.item_kind === 'product' ? `Producto · Comisión ${service.product_commission_percent ?? 0}%` : 'Servicio'}</small></td><td>{service.price == null ? 'Por configurar' : formatMoney(service.price)}</td>
+            <td>{service.item_kind === 'product' ? 'No aplica' : `${service.duration_minutes} min`}</td><td>{service.active ? 'Activo' : 'Inactivo'}</td>
             <td><button type="button" className="ops-button" disabled={busy} onClick={() => setEditing(service)}>Editar</button></td>
           </tr>)}</tbody>
         </table>
       </div>}
     </section>
     {editing && <form className="ops-card ops-stack" key={draft?.id ?? 'new'} onSubmit={submitService}>
-      <h2>{draft ? 'Editar servicio' : 'Nuevo servicio'}</h2>
+      <h2>{draft ? 'Editar concepto' : 'Nuevo concepto'}</h2>
       <fieldset className="ops-grid" disabled={busy}>
         <label>Nombre<input name="name" maxLength={100} defaultValue={draft?.name} required/></label>
+        <label>Tipo<select name="kind" defaultValue={draft?.item_kind ?? 'service'}><option value="service">Servicio</option><option value="product">Producto</option></select></label>
         <label>Precio (USD)<input name="price" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.price ?? ''}/></label>
-        <label>Duración en minutos<input name="duration" type="number" min="1" max="600" defaultValue={draft?.duration_minutes ?? 30} required/></label>
+        <label>Duración del servicio en minutos<input name="duration" type="number" min="1" max="600" defaultValue={draft?.duration_minutes || 30} required/></label>
+        <label>Comisión por producto (%)<input name="productCommission" type="number" min="0" max="100" step=".01" defaultValue={draft?.product_commission_percent ?? 0}/><small>Solo para productos. Los servicios usan la comisión del barbero.</small></label>
         <label className="ops-check"><input name="active" type="checkbox" defaultChecked={draft?.active ?? true}/> Disponible en recepción</label>
       </fieldset>
-      <div className="ops-actions"><button type="submit" className="admin-primary" disabled={busy}>Guardar servicio</button>
+      <div className="ops-actions"><button type="submit" className="admin-primary" disabled={busy}>Guardar concepto</button>
         <button type="button" className="ops-button" onClick={() => setEditing(null)} disabled={busy}>Cancelar</button></div>
     </form>}
     {catalog && <form className="ops-card ops-stack" onSubmit={submitPayments} key={catalog.payment_methods.join(',')}>
