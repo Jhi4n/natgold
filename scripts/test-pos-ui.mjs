@@ -45,7 +45,7 @@ async function add(page,name,amount,{drink,finish}={}){
     await dialog.getByRole('button',{name:'Agregar a la venta',exact:true}).click();}
 }
 async function search(page,name){await page.getByLabel('Buscar servicio o producto',{exact:true}).fill(name);}
-async function pay(page,received){await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill(String(received));await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByText('Venta cobrada',{exact:true}).waitFor();}
+async function pay(page,received){await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill(String(received));await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();}
 async function orderCount(){return sequential(async()=>{await db.exec('reset role');return Number(await value('select count(*) as value from public.mvp_orders'));});}
 try{
   await db.exec(`create role anon;create role authenticated;create schema auth;
@@ -125,7 +125,7 @@ try{
     check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).isDisabled(),true,'Unconfirmed checkout stays immutable');
     page.on('dialog',dialog=>dialog.accept());await page.reload();await page.getByRole('button',{name:/Reintentar registro/}).waitFor();
     check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),'1','An unconfirmed checkout survives a page reload');
-    await page.getByRole('button',{name:/Reintentar registro/}).click();await page.getByText('Venta cobrada',{exact:true}).waitFor();
+    await page.getByRole('button',{name:/Reintentar registro/}).click();await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();
     const attempts=calls.filter(c=>c.name==='record_pos_checkout');check(attempts[0].body,attempts[1].body);check(await orderCount(),before+1,'Retry does not charge twice');
     check(errors,[]);await context.close();
   }
@@ -133,7 +133,7 @@ try{
     const{page,context,errors,calls}=await prepare(2,desktop,{loseReply:true});await search(page,'cafe');await add(page,'Café');const before=await orderCount();
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();await page.getByRole('button',{name:'Consultar confirmación',exact:true}).click();
-    await page.getByText('Venta cobrada',{exact:true}).waitFor();
+    await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();
     check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(await orderCount(),before+1);check(errors,[]);await context.close();
   }
   {
@@ -229,6 +229,60 @@ try{
     check(await receipt.locator('.quick-receipt-change').count(),0,'A voided receipt no longer asks staff to give change');
     check(await receipt.getByText('Importe original',{exact:true}).count(),1);check(await receipt.getByRole('button',{name:/^Nueva venta/}).count(),1);
     check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors,calls}=await prepare(2,{width:1366,height:768});await search(page,'lavado');await add(page,'Lavado capilar',6);
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('6');
+    check(await page.getByText('Selecciona un barbero para Lavado capilar.',{exact:true}).count(),1,'Explain the exact blocker for a wash paid with exact cash');
+    check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isDisabled(),true);
+    check(calls.filter(c=>c.name==='record_pos_checkout').length,0,'Incomplete sales never reach checkout');
+    await page.screenshot({path:'.test-artifacts/quick-sale-blocked.png',fullPage:false});
+    await page.getByRole('button',{name:'Elegir barbero',exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.id.startsWith('quick-barber-'));
+    check(await page.getByLabel('Barbero para Lavado capilar',{exact:true}).evaluate(el=>document.activeElement===el),true,'The repair action focuses the missing field');
+    await page.getByLabel('Barbero para Lavado capilar',{exact:true}).selectOption({label:'Darling'});
+    check(await page.getByText('Selecciona un barbero para Lavado capilar.',{exact:true}).count(),0);
+    check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isEnabled(),true,'Completing the professional unlocks a valid sale');
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('5');
+    await page.getByText('Faltan $1,00 para cubrir el total de $6,00.',{exact:true}).waitFor();
+    check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isDisabled(),true);
+    await pay(page,6);const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});
+    check(await receipt.locator('.quick-receipt-change strong').textContent(),'$0,00');
+    check(await receipt.getByRole('heading',{name:'Resumen de venta',exact:true}).count(),1,'Success stays inside the sale summary');
+    check(await receipt.locator('.quick-success-ring').evaluate(el=>getComputedStyle(el).animationName),'quick-success-ring','The confirmed receipt animates');
+    await receipt.evaluate(el=>el.getAnimations({subtree:true}).forEach(animation=>animation.finish()));
+    await page.screenshot({path:'.test-artifacts/quick-sale-animated-success.png',fullPage:false});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    check(await receipt.locator('.quick-success-ring').evaluate(el=>getComputedStyle(el).animationName),'none','Respect reduced motion preferences');
+    check(await receipt.locator('.quick-success-ring').evaluate(el=>getComputedStyle(el).strokeDashoffset),'0px','The success mark remains visible without animation');
+    check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors,calls}=await prepare(2,desktop);
+    await page.evaluate(async()=>{const api=await import('/src/quickSaleApi.ts');const catalog=await api.readPosCatalog();
+      const darling=catalog.barbers.find(b=>b.name==='Darling');
+      const makeLine=(name,amount,barberId)=>({id:crypto.randomUUID(),serviceId:catalog.services.find(i=>i.name===name).id,amount,barberId,quantity:1,choices:{},note:'',promotionId:'',asExtra:false});
+      await api.savePosDraft(crypto.randomUUID(),null,'draft',{client:null,barberId:'',lines:[makeLine('Classic Men','5',darling.id),makeLine('Lavado capilar','6','')],payment:'cash',channel:'unknown',tip:'',reference:'',note:''});
+    });
+    await page.reload();await page.getByRole('button',{name:/Borradores \(/}).click();await page.getByRole('button',{name:'Recuperar venta',exact:true}).last().click();
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('11');await page.getByLabel('Barbero para Lavado capilar',{exact:true}).selectOption({label:'Aaron'});
+    await pay(page,11);const body=calls.find(c=>c.name==='record_pos_checkout').body;
+    check(body.p_lines.map(line=>line.barber_id),[uid(10),uid(11)],'Repairing one missing professional preserves the other professional');
+    check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors}=await prepare(2,desktop);await search(page,'cafe');await add(page,'Café');const before=await orderCount();
+    await sequential(async()=>{await db.exec('reset role');await sql("update public.mvp_services set price=1 where pos_key='cafe'");});
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('.75');await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
+    await page.getByRole('alert').filter({hasText:'La tarifa cambió'}).waitFor();
+    check(await orderCount(),before,'A rejected stale price does not create a sale');
+    await page.getByRole('button',{name:'Actualizar catálogo',exact:true}).click();
+    await page.getByText('La tarifa autorizada de Café es $1,00. Revisa su precio.',{exact:true}).waitFor();
+    check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isDisabled(),true);
+    await page.getByRole('button',{name:'Revisar precio',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Café',exact:true});
+    check(await dialog.getByLabel('Precio aplicado (USD)',{exact:true}).inputValue(),'1');
+    await dialog.getByRole('button',{name:'Guardar cambios',exact:true}).click();await pay(page,1);
+    check(await page.locator('.quick-receipt-total dd').textContent(),'$1,00');check(await orderCount(),before+1);check(errors,[]);await context.close();
   }
   console.log(`POS UI: ${checks} checks passed with real PostgreSQL RPCs.`);
 }catch(e){await activePage?.screenshot({path:'.test-artifacts/quick-sale-failure.png',fullPage:true}).catch(()=>{});console.error('POS UI test failed:',e.stack??e.message);process.exitCode=1;}

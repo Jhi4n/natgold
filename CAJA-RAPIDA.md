@@ -36,6 +36,10 @@ Los accesos frecuentes usan las ventas del día y los destacados del catálogo c
 
 Después de confirmar el cobro, el panel derecho muestra un recibo con el total pagado (incluida la propina), forma de pago y, en efectivo, recibido y **cambio a entregar** destacado. El catálogo mantiene su posición. El recibo permanece visible hasta iniciar **Nueva venta / F1** o agregar otro artículo; abrir y cancelar la configuración de un artículo lo conserva. **Ver detalle** abre la venta registrada. El historial reciente se actualiza y mantiene los cobros anteriores.
 
+La confirmación permanece dentro de **Resumen de venta**, con una animación breve del aro, el check y destellos. Aparece al recibir la confirmación de Supabase y no se repite al refrescar el catálogo. El identificador mostrado pertenece a la venta registrada; no es un número de comprobante inventado. Si el navegador solicita reducir movimiento, el check aparece completo sin animación.
+
+Antes de cobrar, el resumen identifica cada dato pendiente y el artículo afectado: barbero, precio, cantidad, opciones del combo, extras incluidos, forma de pago, propina o efectivo insuficiente. El barbero que falta puede elegirse en la propia línea, conservando los profesionales de los demás artículos. Los avisos incluyen accesos para corregir el dato; F9 dirige al resumen cuando faltan datos. Una venta válida indica **Todo listo para cobrar**. Los errores conocidos de Supabase se traducen a su causa concreta, y se puede actualizar el catálogo sin perder el carrito. Se mantienen las validaciones y permisos del servidor.
+
 En celular se muestra el recibo al confirmar y el acceso inferior cambia a **Ver recibo de la venta** con el importe cobrado. Los cobros recuperados tras perder su confirmación muestran el mismo recibo. El detalle conserva las elecciones incluidas, notas, referencia y efectivo recibido. Las anulaciones siguen usando los permisos y motivos existentes. Este ajuste no requiere una migración SQL adicional.
 
 Si se anula esa venta desde **Ver detalle**, el recibo cambia a **Venta anulada** y deja de indicar cambio a entregar; conserva el importe original para su consulta.
@@ -74,6 +78,7 @@ En escritorio se mantienen catálogo y carrito en columnas, con navegación late
 - `panel-caja-rapida.sql`: catálogo, validaciones, registro transaccional y borradores privados.
 - `scripts/test-pos.mjs`: PostgreSQL aislado, permisos, catálogo sin duplicados, precios, combos, pagos, borradores y reintentos.
 - `src/quickSaleSuggestions.ts` y `scripts/test-pos-suggestions.mjs`: recomendaciones según el carrito, precios de referencia, cantidades incluidas y conservación de extras pagados.
+- `src/quickSaleValidation.ts` y `scripts/test-pos-validation.mjs`: motivos específicos del bloqueo de cobro y traducción de errores del servidor.
 - `scripts/test-pos-ui.mjs`: navegador conectado a RPC reales de PostgreSQL de prueba mediante un adaptador HTTP local. Cubre los casos A–F del documento, pérdida de confirmación, recarga y consulta del registro.
 
 `npm test`, `npm run test:ui` y `npm run build` comprueban el panel. Las capturas de verificación se guardan en `.test-artifacts/quick-sale-desktop.png` y `quick-sale-mobile.png`, con datos de prueba aislados.

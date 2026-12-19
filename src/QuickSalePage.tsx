@@ -13,8 +13,10 @@ import { QuickSaleCart } from './QuickSaleCart';
 import { QuickSaleReceipt } from './QuickSaleReceipt';
 import { posCategories,readPosCatalog,readPosDrafts,readPosRecent,recordPosSale,removePosDraft,savePosDraft,findPosOrder } from './quickSaleApi';
 import type { CartLine,PosCatalog,PosCheckout,PosItem,SaleDraft,SaleDraftPayload } from './quickSaleApi';
-import { cartTotals,categoryOf,configuredPrice,includesItem,moneyCents,normalizeSearch,requiresBarber,resolvedMode,validAmount } from './quickSaleModel';
+import { cartTotals,categoryOf,configuredPrice,includesItem,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
 import { saleSuggestions,suggestedPrice,upgradeContents } from './quickSaleSuggestions';
+import { checkoutError,checkoutIssues } from './quickSaleValidation';
+import type { CheckoutIssue } from './quickSaleValidation';
 import './quick-sale.css';
 
 type PendingCheckout={id:string;checkout:PosCheckout;snapshot:SaleDraftPayload};
@@ -58,15 +60,11 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const items=catalog?.services.filter(s=>s.active)??[];const barbers=catalog?.barbers.filter(b=>b.active)??[];
   const methods=catalog?.payment_methods??[];const totals=cartTotals(lines,items,barbers);
   const locked=busy||loading||!!catalogError||pending!==null;
-  const conflicts=lines.filter(line=>{const item=items.find(i=>i.id===line.serviceId);return item&&!line.asExtra&&lines.some(other=>{
-    const combo=items.find(i=>i.id===other.serviceId);return other.id!==line.id&&combo&&includesItem(combo,other.choices,item);
-  });}).map(l=>l.id);
-  const badLine=lines.find(line=>{const item=items.find(i=>i.id===line.serviceId);return !item||!validAmount(line.amount)||!Number.isInteger(line.quantity)||line.quantity<1
-    ||requiresBarber(item)&&!barbers.some(b=>b.id===line.barberId)
-    ||item.combo_definition?.groups.some(g=>!g.options.some(o=>o.key===line.choices[g.key]));});
+  const issues=pending?[]:checkoutIssues({lines,items:catalog?.services??[],barbers:catalog?.barbers??[],owner,payment,methods,tip,received,
+    ready:!!catalog?.pos_ready,loading,catalogError});
+  const conflicts=issues.filter(issue=>issue.id.startsWith('included:')&&issue.lineId).map(issue=>issue.lineId!);
   const validTip=tip===''||validAmount(tip);const due=totals.revenue+(validTip?moneyCents(Number(tip||0)):0);
-  const validCash=payment!=='cash'||validAmount(received)&&moneyCents(Number(received))>=due;
-  const canCheckout=!!pending||!!lines.length&&!badLine&&!conflicts.length&&validTip&&validCash&&methods.includes(payment)&&!!catalog?.pos_ready&&totals.units<=20;
+  const canCheckout=!!pending||lines.length>0&&issues.length===0;
   const canMarkGold=campaignAllowed&&goldActive&&!!client&&lines.some(l=>items.find(i=>i.id===l.serviceId)?.item_kind!=='product'&&Number(l.amount)>0);
 
   useEffect(()=>{let current=true;setLoading(true);setCatalogError('');
@@ -102,6 +100,20 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   function confirmSale(order:SaleOrder){clearSale();setReceipt(order);setMessage('');onChanged();}
   function patchLine(id:string,patch:Partial<CartLine>){if(locked)return;setLines(rows=>rows.map(l=>l.id===id?{...l,...patch}:l));setError('');}
   function selectBarber(id:string){if(locked)return;setBarberId(id);setLines(rows=>rows.map(l=>({...l,barberId:id})));setError('');}
+  function selectLineBarber(line:CartLine,id:string){if(locked)return;patchLine(line.id,{barberId:id});if(!barberId)setBarberId(id);}
+  function resolveIssue(issue:CheckoutIssue){
+    if(issue.action==='reload'){setAttempt(n=>n+1);return;}if(locked)return;
+    const line=lines.find(l=>l.id===issue.lineId);const item=line&&items.find(i=>i.id===line.serviceId);
+    if(issue.action==='edit'&&line&&item){setConfigured({item,line});return;}
+    if(issue.action==='clear_seller'&&line){patchLine(line.id,{barberId:''});return;}
+    if(issue.action==='quantity'&&line){patchLine(line.id,{quantity:1});return;}
+    setCartOpen(true);requestAnimationFrame(()=>{
+      const target=issue.action==='barber'?document.getElementById(`quick-barber-${issue.lineId}`)
+        :issue.action==='received'?document.getElementById('quick-cash-received'):issue.action==='tip'?document.getElementById('quick-tip')
+        :issue.action==='payment'?cartRef.current?.querySelector<HTMLElement>('.quick-payments button'):document.getElementById(`quick-line-${issue.lineId}`);
+      target?.scrollIntoView({block:'nearest',behavior:'smooth'});target?.focus({preventScroll:true});
+    });
+  }
   function putLine(item:PosItem,amount:string,choices:Record<string,string>,itemNote:string,promotionId:string,extra=false,replaceId?:string,upgrade=false){
     if(locked)return;const target=replaceId?lines.find(l=>l.id===replaceId):undefined;
     if(!target&&totals.units>=20){setError('Esta venta admite hasta 20 artículos.');return;}
@@ -142,7 +154,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     setPending(request);try{sessionStorage.setItem(storageKey,JSON.stringify(request));}catch{/* Retry remains available in this page. */}
     try{const order=await recordPosSale(request.id,request.checkout);confirmSale(order);}
     catch(e){const definite=e&&typeof e==='object'&&'code'in e&&String(e.code).length>0;
-      if(definite&&!pending)clearPending();setError(errorText(e,'No llegó la confirmación. Reintenta el registro; se conservará el mismo identificador para evitar duplicados.'));
+      if(definite&&!pending)clearPending();setError(checkoutError(e,definite&&!pending?'No se pudo registrar la venta. El carrito se conserva; revisa los datos y vuelve a intentar.':'No llegó la confirmación. Reintenta el registro; se conservará el mismo identificador para evitar duplicados.'));
     }finally{saving.current=false;setBusy(false);}
   }
   async function checkConfirmation(){if(!pending||saving.current)return;saving.current=true;setBusy(true);
@@ -156,7 +168,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     if(e.key==='F3'){e.preventDefault();searchRef.current?.focus();}
     if(e.key==='F4'){e.preventDefault();document.querySelector<HTMLButtonElement>('.quick-barbers button')?.focus();}
     if(e.key==='F8'){e.preventDefault();void saveDraft('draft');}
-    if(e.key==='F9'){e.preventDefault();if(receipt)return;if(canCheckout)void submit();else{setCartOpen(true);cartRef.current?.scrollIntoView({block:'start',behavior:'smooth'});document.getElementById('quick-cash-received')?.focus();}}
+    if(e.key==='F9'){e.preventDefault();if(receipt)return;if(canCheckout)void submit();else{setCartOpen(true);requestAnimationFrame(()=>{cartRef.current?.scrollIntoView({block:'start',behavior:'smooth'});document.getElementById('quick-checkout-issues')?.focus({preventScroll:true});});}}
   };window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);});
 
   const filtered=items.filter(item=>query?normalizeSearch(item.name+' '+item.slug).includes(normalizeSearch(query)):category==='frequent'
@@ -224,7 +236,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     <aside className={`quick-cart quick-surface${cartOpen||receipt?' quick-cart-open':''}`} ref={cartRef} aria-label="Cobro de la venta">{receipt?<QuickSaleReceipt order={receipt} disabled={locked} onNewSale={startNewSale} onDetail={()=>setDetail(receipt)}/>:<QuickSaleCart lines={lines} items={items} barbers={barbers} owner={owner}
       clientName={client?(client.name??client.phone??'Cliente registrado'):'Venta ocasional'} methods={methods} payment={payment} setPayment={p=>{setPayment(p);setReference('');}} tip={tip} setTip={setTip} received={received} setReceived={setReceived}
       reference={reference} setReference={setReference} note={note} setNote={setNote} busy={busy} locked={locked} retry={!!pending} canCheckout={canCheckout} error={error} conflicts={conflicts}
-      validation={!canCheckout&&lines.length>0?(badLine?'Revisa el precio, las opciones y el barbero de los artículos.':conflicts.length?'Revisa los extras ya incluidos en tus combos.':!validTip?'Revisa la propina.':!validCash?'Indica el dinero recibido para completar el cobro.':!catalog?.pos_ready?'Falta activar Caja rápida en Supabase.':''):''}
+      issues={issues} onIssue={resolveIssue} onBarber={selectLineBarber}
       onEdit={line=>{const item=items.find(i=>i.id===line.serviceId);if(item&&!locked)setConfigured({item,line});}} onQuantity={(line,n)=>patchLine(line.id,{quantity:n})}
       onRemove={line=>{if(!locked)setLines(rows=>rows.filter(l=>l.id!==line.id));}} onMarkExtra={line=>patchLine(line.id,{asExtra:true})} onSubmit={()=>void submit()} onCheck={()=>void checkConfirmation()} onDraft={()=>void saveDraft('draft')} onPending={()=>void saveDraft('pending')}/>}
     </aside></div>

@@ -203,7 +203,7 @@ try {
     await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();
     await page.getByRole('button',{name:/^Reintentar registro/}).click();
-    await page.getByText('Venta cobrada', { exact:true }).waitFor();
+    await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();
     const records=calls.filter(call=>call.name==='record_pos_checkout');
     check(records.length,2); check(records[0].body,records[1].body,'Checkout retry preserves its ID and service lines');
     check(records[0].body.p_lines[0].barber_id,'barber-1','Every new service has a responsible barber');
