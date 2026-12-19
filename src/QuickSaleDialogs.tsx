@@ -10,6 +10,7 @@ import { offerTime } from './content';
 import type { CartLine, PosItem, SaleDraft } from './quickSaleApi';
 import { configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
 import { upgradeContents } from './quickSaleSuggestions';
+import {readSavedSales} from './quickSaleApi';
 
 export function PosDialog({ title,children,onClose,busy=false,wide=false }: {title:string;children:ReactNode;onClose:()=>void;busy?:boolean;wide?:boolean}) {
   const ref=useRef<HTMLDialogElement>(null);
@@ -28,7 +29,7 @@ export function ConfigureItemDialog({ item,existing,barber,owner,offers,upgrade,
 }) {
   const base=configuredPrice(item,barber);const mode=resolvedMode(item);
   const [amount,setAmount]=useState(!owner&&mode==='fixed'&&base!=null?String(base):existing?.amount??(base==null?'':String(base)));
-  const [choices,setChoices]=useState<Record<string,string>>(existing?.choices??upgrade?.choices??{});
+  const [choices,setChoices]=useState<Record<string,string>>(()=>Object.fromEntries(Object.entries(existing?.choices??upgrade?.choices??{}).filter(([key,value])=>item.combo_definition?.groups.some(group=>group.key===key&&group.options.some(option=>option.key===value)))));
   const [note,setNote]=useState(existing?.note??upgrade?.source.note??'');
   const [promotion,setPromotion]=useState(existing?.promotionId??'');
   const [error,setError]=useState('');
@@ -75,19 +76,23 @@ export function DraftsDialog({ drafts,filter,busy,error,onRestore,onDelete,onClo
   drafts:SaleDraft[];filter:'draft'|'pending';busy:boolean;error:string;onRestore:(d:SaleDraft)=>void;onDelete:(d:SaleDraft)=>void;onClose:()=>void;
 }) {
   const [tab,setTab]=useState(filter);const [deleting,setDeleting]=useState<string|null>(null);
-  const visible=drafts.filter(d=>d.status===tab);
+  const [query,setQuery]=useState('');const [page,setPage]=useState(0);const [loadedPage,setLoadedPage]=useState(0);const [total,setTotal]=useState(0);const [visible,setVisible]=useState<SaleDraft[]>([]);const [loading,setLoading]=useState(true);const [loadError,setLoadError]=useState('');
+  useEffect(()=>{let current=true;setLoading(true);const timer=setTimeout(()=>{readSavedSales(tab,query,page).then(result=>{if(current){setVisible(result.drafts);setTotal(result.total);setLoadedPage(page);setLoadError('');}}).catch(()=>{if(current)setLoadError('No se pudieron cargar las ventas guardadas.');}).finally(()=>{if(current)setLoading(false);});},150);return()=>{current=false;clearTimeout(timer);};},[tab,query,page,drafts]);
   return <PosDialog title="Ventas guardadas" onClose={onClose} busy={busy} wide><div className="quick-draft-tabs">
-    <button type="button" className="ops-button" aria-pressed={tab==='pending'} onClick={()=>setTab('pending')}>Pendientes</button>
-    <button type="button" className="ops-button" aria-pressed={tab==='draft'} onClick={()=>setTab('draft')}>Borradores</button></div>
+    <button type="button" className="ops-button" aria-pressed={tab==='pending'} onClick={()=>{setTab('pending');setPage(0);}}>Pendientes</button>
+    <button type="button" className="ops-button" aria-pressed={tab==='draft'} onClick={()=>{setTab('draft');setPage(0);}}>Borradores</button></div>
+    <label>Buscar venta guardada<input value={query} maxLength={100} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="Cliente, celular o identificador"/></label>
+    {loading&&<p role="status">Consultando ventas guardadas…</p>}{loadError&&<p role="alert" className="ops-error">{loadError}</p>}
     {error&&<p className="ops-error" role="alert">{error}</p>}
     {visible.length?<ul className="quick-drafts">{visible.map(d=><li key={d.id}><div><strong>{d.payload.client?(d.payload.client.name??d.payload.client.phone??'Cliente registrado'):'Venta ocasional'}</strong>
       <small>{d.payload.lines.reduce((n,l)=>n+l.quantity,0)} artículos · {formatSaleDate(d.updated_at)}</small>
       <span>{formatMoney(d.payload.lines.reduce((sum,l)=>sum+Math.round(Number(l.amount||0)*100)*l.quantity,0)/100)} estimado</span></div>
-      <div className="ops-actions"><button type="button" className="ops-button" disabled={busy} onClick={()=>onRestore(d)}>Recuperar venta</button>
+      <div className="ops-actions"><button type="button" className="ops-button" disabled={busy||loading} onClick={()=>onRestore(d)}>Recuperar venta</button>
         {deleting===d.id?<><button type="button" className="ops-button ops-danger" disabled={busy} onClick={()=>onDelete(d)}>Confirmar eliminación</button>
           <button type="button" className="ops-button" disabled={busy} onClick={()=>setDeleting(null)}>Conservar</button></>
           :<button type="button" className="ops-button" disabled={busy} onClick={()=>setDeleting(d.id)}>Eliminar borrador</button>}</div>
     </li>)}</ul>:<p className="quick-empty">{tab==='pending'?'No tienes ventas pendientes.':'No tienes borradores guardados.'}</p>}
+    <div className="ops-actions"><button type="button" className="ops-button" disabled={page===0||loading} onClick={()=>setPage(n=>n-1)}>Anterior</button><span>Página {loadedPage+1} · {total} ventas</span><button type="button" className="ops-button" disabled={(page+1)*25>=total||loading} onClick={()=>setPage(n=>n+1)}>Siguiente</button></div>
     <p className="quick-muted">Estas ventas todavía no generan ingresos ni comisiones.</p>
   </PosDialog>;
 }

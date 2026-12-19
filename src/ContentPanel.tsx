@@ -10,7 +10,9 @@ import { AdminSettings } from './AdminSettings';
 import { StatisticsPage } from './ControlDashboard';
 import { DailyOperation } from './DailyOperation';
 import { GoldCampaignPanel } from './GoldCampaign';
-import { TeamBarbers, CommissionLedger } from './CommercialLedger';
+import { TeamBarbers } from './CommercialLedger';
+import {EmployeePayments} from './EmployeePayments';
+import {useWorkspaceRefresh} from './useWorkspaceRefresh';
 import { SalesDashboard } from './SalesDashboard';
 import { ReceptionPanel } from './ReceptionPanel';
 import { ClientsPage } from './ServiceDesk';
@@ -116,7 +118,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
 }) {
   const [requestedPage, setRequestedPage] = useState(() => window.location.hash.slice(1));
   const [opened, setOpened] = useState<PanelPage[]>([]);
-  const [revision, setRevision] = useState(0);
+  const {revision,onChanged}=useWorkspaceRefresh();
   const [more, setMore] = useState(false);
   const [archive, setArchive] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -140,7 +142,6 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const active = current?.id;
   const accountName = typeof session.user.user_metadata?.display_name === 'string'
     ? session.user.user_metadata.display_name.trim() : '';
-  const onChanged = () => setRevision(previous => previous + 1);
   const views = {
     inicio: <DailyOperation revision={revision}/>,
     registrar: <QuickSalePage owner={owner} revision={revision} onChanged={onChanged} active={active==='registrar'} historyAllowed={canUse(access,'basic_customer_history')} currentUser={session.user.id} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
@@ -155,7 +156,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     barberos: <TeamBarbers revision={revision} onChanged={onChanged} canManageTeam={admin} extended={canUse(access,'extended_sales_analysis')}/>,
     ventas: <SalesDashboard owner={owner} revision={revision} onChanged={onChanged} extended={canUse(access,'extended_sales_analysis')} quickRange={active === 'ventas' && section === 'hoy' ? 'today' : undefined}
       initialBarber={active === 'ventas' && section?.startsWith('barbero-') ? section.slice(8) : undefined}/>,
-    comisiones: <CommissionLedger revision={revision} onChanged={onChanged}/>,
+    comisiones: <EmployeePayments revision={revision} onChanged={onChanged} currentUser={session.user.id}/>,
     promociones: <PromotionsWorkspace revision={revision} onChanged={onChanged} section={active === 'promociones' ? requestedId === 'campana' ? 'visitanos' : section : undefined}/>,
     estadisticas: <StatisticsPage revision={revision}/>,
     'mi-actividad': <EmployeeActivity revision={revision}/>,

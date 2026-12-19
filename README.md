@@ -1,5 +1,7 @@
 # NATGOLD — The Art of the Cut
 
+La actualización administrativa del 19/12/2026 está documentada en [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md): instalación ordenada, reparto de propinas, pagos parciales, consolidación de clientes y recuperación de ventas. Requiere ejecutar las tres migraciones nuevas y publicar el frontend.
+
 NATGOLD BARBERSHOP es la unidad operativa de NATGOLD. El sitio acompaña a una barbería en Guayaquil, Ecuador. Sus objetivos son captar clientes, facilitar visitas y citas, y fortalecer la presencia local en Google y Maps.
 
 ## Desarrollo y despliegue
@@ -85,14 +87,14 @@ values ('UID_DE_RECEPCION') on conflict do nothing;
 
 Recepción usa **Caja rápida** para asignar al barbero y generar la comisión automáticamente. El antiguo registro básico no aparece en el panel. En el panel del barbero, las comisiones se agrupan por fecha del servicio y las liquidaciones por fecha de pago, en hora de Guayaquil. El resumen de recepción muestra sus propios cobros; el Inicio general queda reservado a administrador y superadministrador.
 
-Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en la instancia de destino. `npm test` verifica los permisos y el aislamiento de datos en PostgreSQL local. `npm run test:ui` usa respuestas simuladas para probar los flujos de navegador.
+Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en la instancia de destino. `npm test` verifica los permisos y el aislamiento de datos en PostgreSQL local. `npm run test:ui` combina pruebas con respuestas simuladas y recorridos de ventas/pagos con PostgreSQL real aislado; no se conecta al Supabase publicado.
 
 ### Operación diaria
 
 - **Caja rápida** guarda una venta ocasional o identificada con servicios/productos, elecciones de combos, cantidades, profesional, precio y promoción por línea, método de pago, efectivo recibido, cambio y origen. Permite conservar borradores privados. Recepción respeta tarifas fijas y mínimos, y puede indicar el importe en artículos configurados como variables. El administrador puede ajustar precios. El canal de adquisición de la ficha y el canal de llegada para una venta se registran por separado.
 - **Ventas** permite buscar por cliente, celular o servicio, y filtrar por fecha, barbero, servicio y pago. El administrador puede exportar el resultado a CSV y anular una venta indicando el motivo. La anulación conserva el registro y ajusta los indicadores, visitas y comisiones pendientes.
-- **Clientes** muestra consentimiento, fecha de alta, canal de adquisición, visitas, gasto, frecuencia y barberos que atendieron al cliente. La ficha requiere nombre o celular. La normalización y el índice único del celular ayudan a prevenir duplicados.
-- **Barberos** permite controlar el estado activo, precios por servicio, fotografía, porcentaje fijo y actividad por período. **Comisiones** conserva la tasa de cada servicio, muestra importes generados, pagados y pendientes y registra liquidaciones manuales. Una comisión ya liquidada queda vinculada a su pago aunque se anule la venta.
+- **Clientes** muestra consentimiento, fecha de alta, canal de adquisición, visitas, gasto, frecuencia y barberos que atendieron al cliente. La ficha requiere nombre o celular. La normalización y el índice único del celular ayudan a prevenir duplicados. La actualización avanzada permite consolidar fichas con motivo y auditoría, conservando su historial.
+- **Barberos** permite controlar el estado activo, precios por servicio, fotografía, porcentaje fijo y actividad por período. **Comisiones** conserva la tasa de cada servicio. La actualización avanzada incorpora propinas asignadas, pagos parciales por partida, método y referencia; una venta anulada después del pago genera un saldo que se resuelve con un ajuste vinculado, conservando los pagos originales.
 - **Inicio** muestra ingresos del día, comisiones generadas, restante antes de otros gastos, servicios, pagos al equipo y pendientes acumulados. Incluye tablas de rendimiento por barbero, últimos cobros y medios de pago. No usa gráficos. Las fechas se calculan en hora de Guayaquil.
 - **Estadísticas**, disponible para el desarrollador, conserva los análisis extensos anteriores. El administrador del local utiliza el resumen diario de Inicio.
 - **Promociones** reúne las publicaciones de videos, ofertas y sorteos, Cliente de Oro y Asesoría Visítanos. El propietario revisa y publica las campañas.

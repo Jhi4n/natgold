@@ -6,14 +6,16 @@ import type { CartLine, PosItem } from './quickSaleApi';
 import { cartTotals, moneyCents, validAmount } from './quickSaleModel';
 import { IncludedList } from './QuickSaleDialogs';
 import type { CheckoutIssue } from './quickSaleValidation';
+import type {ReactNode} from 'react';
 
 const icons={cash:Banknote,transfer:ArrowLeftRight,card:CreditCard,other:Wallet};
 export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,payment,setPayment,tip,setTip,received,setReceived,reference,setReference,note,setNote,
-  busy,locked,canCheckout,retry,error,issues,conflicts,onIssue,onBarber,onEdit,onQuantity,onRemove,onMarkExtra,onSubmit,onCheck,onDraft,onPending }: {
+  busy,locked,canCheckout,retry,error,issues,conflicts,tipDistribution,onIssue,onBarber,onEdit,onQuantity,onRemove,onMarkExtra,onSubmit,onCheck,onCancelAttempt,onDraft,onPending }: {
   lines:CartLine[];items:PosItem[];barbers:CatalogBarber[];owner:boolean;clientName:string;methods:Payment[];payment:Payment;setPayment:(p:Payment)=>void;
   tip:string;setTip:(s:string)=>void;received:string;setReceived:(s:string)=>void;reference:string;setReference:(s:string)=>void;note:string;setNote:(s:string)=>void;
   busy:boolean;locked:boolean;canCheckout:boolean;retry:boolean;error:string;issues:CheckoutIssue[];conflicts:string[];onIssue:(issue:CheckoutIssue)=>void;onBarber:(l:CartLine,id:string)=>void;onEdit:(l:CartLine)=>void;onQuantity:(l:CartLine,n:number)=>void;onRemove:(l:CartLine)=>void;
   onMarkExtra:(l:CartLine)=>void;onSubmit:()=>void;onCheck:()=>void;onDraft:()=>void;onPending:()=>void;
+  tipDistribution?:ReactNode;onCancelAttempt?:()=>void;
 }) {
   const totals=cartTotals(lines,items,barbers);const tipCents=tip===''?0:validAmount(tip)?moneyCents(Number(tip)):0;
   const due=totals.revenue+tipCents;const cash=validAmount(received)?moneyCents(Number(received)):0;const difference=cash-due;
@@ -41,6 +43,7 @@ export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,pay
       {totals.discount>0&&<div><dt>Descuentos aplicados</dt><dd>{formatMoney(totals.discount/100)}</dd></div>}
       {owner&&<div><dt>Comisión estimada</dt><dd>{formatMoney(totals.commission/100)}</dd></div>}</dl>
     <label className="quick-inline-label">Propina (USD)<input id="quick-tip" type="number" inputMode="decimal" min="0" max="9999999999.99" step=".01" placeholder="0,00" value={tip} disabled={locked} aria-invalid={issues.some(issue=>issue.id==='tip')||undefined} onChange={e=>setTip(e.target.value)}/></label>
+    {tipDistribution}
     <div className="desk-total quick-total"><strong>Total a cobrar</strong><strong>{formatMoney(due/100)}</strong></div>
     <div className="quick-payments" role="group" aria-label="Método de pago">{methods.map(method=>{const Icon=icons[method];return <button type="button" key={method} aria-pressed={payment===method}
       disabled={locked} onClick={()=>setPayment(method)}><Icon size={16}/>{payments[method]}</button>;})}</div>
@@ -56,6 +59,7 @@ export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,pay
     {!retry&&!busy&&lines.length>0&&canCheckout&&!error&&<p className="quick-checkout-ready" role="status"><CheckCircle2 size={13} aria-hidden="true"/>Todo listo para cobrar</p>}
     <button type="button" className="admin-primary quick-checkout" disabled={busy||!canCheckout} aria-describedby={!retry&&issues.length?'quick-checkout-issues':undefined} onClick={onSubmit}>{busy?'Registrando…':retry?'Reintentar registro':'Cobrar y registrar'}<kbd>F9</kbd></button>
     {retry&&<button type="button" className="ops-button" disabled={busy} onClick={onCheck}>Consultar confirmación</button>}
+    {retry&&onCancelAttempt&&<button type="button" className="ops-button" disabled={busy} onClick={onCancelAttempt}>Resolver intento no confirmado</button>}
     <div className="quick-save-actions"><button type="button" className="ops-button" disabled={locked||!lines.length} onClick={onDraft}>Guardar borrador</button>
       <button type="button" className="ops-button" disabled={locked||!lines.length} onClick={onPending}>Dejar pendiente</button></div>
   </div>;

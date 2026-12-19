@@ -172,7 +172,7 @@ try{
     check(await suggestions.getByRole('button',{name:/Lavado capilar|Café|cejas/i}).count(),0,'Do not recommend components already included in Premium');
     await pay(page,10);const body=calls.find(c=>c.name==='record_pos_checkout').body;
     check(body.p_lines.length,1,'Only the confirmed combo is charged');
-    check(Number(await sequential(async()=>{await db.exec('reset role');return value('select sum(commission_amount) as value from public.mvp_sales where order_id=$1',[body.p_id]);})),3.2,'The replacement earns one commission for Aaron');
+    check(Number(await sequential(async()=>{await db.exec('reset role');return value('select sum(commission_amount) as value from public.mvp_sales where order_id=$1',[body.p_id]);})),4,'Changing the next professional preserves Darling on the existing cut');
     check(errors,[]);await context.close();
   }
   {

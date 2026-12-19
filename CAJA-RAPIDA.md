@@ -4,6 +4,8 @@ La pantalla `/?panel=1#registrar` reemplaza el formulario anterior por un catál
 
 ## Activación
 
+Para la actualización actual de ventas, clientes y pagos, continuar después de esta migración base con las tres migraciones indicadas en [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md). Ese documento describe el contrato de cobro vigente y su instalación; las instrucciones siguientes describen la base de Caja rápida.
+
 1. Con la administración operativa y `panel-ventas.sql` instalados, ejecutar **[panel-caja-rapida.sql](panel-caja-rapida.sql)** en Supabase SQL Editor. Si se van a cargar las filas del Excel, ejecutar antes su importador.
 2. Publicar el frontend actualizado. En desarrollo local, configurar `.env.local` según `.env.example` e iniciar Vite; en el sitio publicado se necesita desplegar esta versión además de ejecutar el SQL.
 3. Abrir **Caja rápida**. Si falta la migración, se muestra el catálogo disponible junto a la indicación de activación, y el nuevo cobro queda deshabilitado.
@@ -54,7 +56,7 @@ La franja de sugerencias muestra hasta dos complementos o mejoras según el carr
 
 La mejora abre una confirmación con el nuevo subtotal. Conserva las elecciones compatibles del combo anterior o propone como bebida incluida una que ya está en el carrito. Al confirmar sustituye el corte y absorbe las unidades que pasan a estar incluidas, ajustando el importe a su cantidad. Conserva extras marcados expresamente como adicionales, unidades que excedan lo incluido y servicios de otro profesional. Las coincidencias restantes siguen requiriendo revisión como adicionales de pago. El cálculo previo no registra ingresos: solo el cobro confirmado crea la venta y la comisión.
 
-Los componentes de los combos iniciales se definen en la migración. La edición visual avanzada de su composición no forma parte del editor de precios actual; sus tarifas y notas sí se pueden administrar.
+Los componentes de los combos iniciales se definen en la migración. Con `panel-operacion-avanzada.sql`, su composición se administra desde **Configuración → Catálogo y pagos → Composición**, incluidos componentes, grupos y opciones. Se validan los vínculos y los cambios concurrentes; las ventas anteriores conservan sus detalles originales.
 
 ## Borradores y confirmaciones
 
@@ -62,11 +64,13 @@ Los componentes de los combos iniciales se definen en la migración. La edición
 
 La revisión del borrador evita sobrescribir cambios de otra sesión. Al cobrarlo se elimina dentro de la misma transacción; no puede cobrarse dos veces desde dos ventanas. Los reintentos del guardado también conservan identidad y revisión.
 
-Si se pierde la respuesta de un cobro, el carrito queda temporalmente bloqueado y el reintento conserva el mismo identificador y datos. Esa solicitud pendiente se conserva en la sesión del navegador, identificada por usuario, incluso al recargar. **Consultar confirmación** busca el registro sin crear otra venta. Los errores definidos por el servidor en el primer intento permiten corregir el carrito; tras una respuesta incierta se conserva la solicitud hasta resolver su estado.
+El carrito y la solicitud pendiente se conservan automáticamente en el almacenamiento local, por usuario y venta; pueden recuperarse después de recargar o perder la sesión del navegador. Los borradores de Supabase permiten recuperar una venta guardada en otro dispositivo. Si otra pestaña toma la misma venta, la anterior queda bloqueada para evitar sobrescribirla.
+
+Si se pierde la respuesta de un cobro, el carrito queda temporalmente bloqueado y el reintento conserva el mismo identificador y datos. **Consultar confirmación** busca el registro sin crear otra venta. Con la actualización avanzada, **Resolver intento no confirmado** devuelve la venta existente o cancela de forma persistente el identificador ausente para revisar el carrito. Los errores definidos por el servidor en el primer intento permiten corregirlo; tras una respuesta incierta se conserva la solicitud hasta resolver su estado.
 
 ## Atajos y adaptación
 
-F1 inicia otra venta con confirmación si hay cambios; F2 busca cliente, F3 busca artículo, F4 enfoca barbero, F8 guarda borrador y F9 abre el cobro o registra cuando los datos son válidos. Escape cierra ventanas. Los atajos solo actúan mientras Caja rápida está activa.
+F1 inicia otra venta con confirmación si hay cambios; F2 busca cliente conservando la selección actual, F3 busca artículo, F4 enfoca barbero, F7 imprime el recibo confirmado, F8 guarda borrador y F9 abre el cobro o registra cuando los datos son válidos. Escape cierra ventanas. Los atajos solo actúan mientras Caja rápida está activa.
 
 En escritorio se mantienen catálogo y carrito en columnas, con navegación lateral estrecha, cliente y barbero en barras compactas y doce accesos frecuentes. A 1366 px el catálogo muestra cuatro columnas de tarjetas. Las categorías y la búsqueda permiten recorrer el catálogo completo con desplazamiento dentro de la lista. En celular se muestran dos columnas de artículos y un botón inferior con el total que abre el cobro. Se conserva la navegación web y sus permisos. Este ajuste visual utiliza la migración de Caja rápida existente y se activa al actualizar el frontend.
 

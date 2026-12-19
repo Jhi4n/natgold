@@ -18,6 +18,7 @@ import {
 } from './operations';
 import type { Channel, Client, ClientHistory, Payment } from './operations';
 import { listClientMetrics } from './panelSettings';
+import {panelRpc} from './panelAccess';
 import './service-desk.css';
 
 export function ChannelOptions() {
@@ -66,6 +67,20 @@ export function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabl
         </button>
       </li>)}</ul> : <p className="ops-muted">{query ? 'No encontramos coincidencias.' : 'Todavía no hay clientes registrados.'}</p>)}
   </div>;
+}
+
+function ConsolidateClient({target,onSaved,onCancel}:{target:Client;onSaved:(client:Client)=>void;onCancel:()=>void}){
+  const [source,setSource]=useState<Client|null>(null);const [reason,setReason]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  const [id]=useState(()=>crypto.randomUUID());
+  async function merge(){if(!source||busy)return;setBusy(true);setError('');try{
+    const result=await panelRpc<Client>('merge_clients',{p_id:id,p_source:source.id,p_target:target.id,p_source_updated:source.updated_at,p_target_updated:target.updated_at,p_reason:reason});onSaved(result);
+  }catch(e){setError(e&&typeof e==='object'&&'code'in e&&e.code==='22023'&&'message'in e?String(e.message):operationError(e,'No se pudo consolidar. Actualiza ambas fichas y revisa sus beneficios.','panel-clientes-avanzados.sql'));}finally{setBusy(false);}}
+  return <section className="ops-confirm ops-stack"><h2>Consolidar en {clientLabel(target)}</h2><p>Selecciona una ficha duplicada de la misma persona. Se conservarán las ventas y el registro de la consolidación. No se autorizan promociones por esta operación.</p>
+    {!source?<ClientSearch queryOnly disabled={busy} onSelect={client=>{if(client.id===target.id){setError('Selecciona otra ficha.');return;}setSource(client);setError('');}}/>
+      :<><dl className="ops-detail-grid"><div><dt>Ficha que se conserva</dt><dd>{clientLabel(target)} · {target.phone??'Sin celular'}</dd></div><div><dt>Ficha a consolidar</dt><dd>{clientLabel(source)} · {source.phone??'Sin celular'}</dd></div></dl>
+        <label>Motivo de consolidación<input value={reason} maxLength={500} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>
+        <button type="button" className="admin-primary" disabled={busy||reason.trim().length<3} onClick={()=>void merge()}>Confirmar misma persona y consolidar</button></>}
+    {error&&<p role="alert" className="ops-error">{error}</p>}<button type="button" className="ops-button" disabled={busy} onClick={onCancel}>Cancelar consolidación</button></section>;
 }
 
 export function ClientEditor({ client, channel, onSaved, onCancel, compact = false }: {
@@ -487,6 +502,7 @@ export function ClientsPage({ owner = false, revision, onChanged, createRequest,
   owner?: boolean; revision: number; onChanged: () => void; createRequest?: string; loyaltyEnabled?: boolean;
 }) {
   const [selected, setSelected] = useState<Client | null>(null);
+  const [consolidating,setConsolidating]=useState(false);
   const [editing, setEditing] = useState<'new' | 'edit' | null>(() => createRequest ? 'new' : null);
   const [history, setHistory] = useState<ClientHistory | null>(null);
   const [error, setError] = useState('');
@@ -535,10 +551,12 @@ export function ClientsPage({ owner = false, revision, onChanged, createRequest,
     {editing && <ClientEditor key={editing === 'edit' ? selected?.id : 'new'} client={editing === 'edit' ? selected ?? undefined : undefined}
       onCancel={() => setEditing(null)} onSaved={client => { setSelected(client); setEditing(null); onChanged(); }}/>}
     {selected && !editing && <>
+      {owner&&consolidating&&<ConsolidateClient key={selected.id} target={selected} onCancel={()=>setConsolidating(false)} onSaved={client=>{setSelected(client);setConsolidating(false);onChanged();}}/>}
       <section className="ops-card ops-stack" aria-labelledby="ops-client-detail">
         <div className="ops-card-heading"><div><h2 id="ops-client-detail">{clientLabel(selected)}</h2>
           {selected.name && selected.phone && <p>{selected.phone}</p>}</div>
           <button className="ops-button" type="button" onClick={() => setEditing('edit')}>Editar ficha</button>
+          {owner&&<button className="ops-button" type="button" onClick={()=>setConsolidating(true)}>Consolidar duplicado</button>}
         </div>
         <dl className="ops-detail-grid">
           <div><dt>Alta</dt><dd>{formatSaleDate(selected.created_at)}</dd></div>

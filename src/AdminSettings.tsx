@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Plus } from 'lucide-react';
+import {ComboEditor} from './ComboEditor';
 import { getCheckoutCatalog, savePaymentMethods, saveService } from './commerce';
 import type { CatalogService } from './commerce';
 import { LoyaltySettings } from './Loyalty';
@@ -74,6 +75,7 @@ function BusinessForm() {
 function CatalogSettings({ revision, onChanged }: { revision: number; onChanged: () => void }) {
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof getCheckoutCatalog>> | null>(null);
   const [editing, setEditing] = useState<CatalogService | 'new' | null>(null);
+  const [composition,setComposition]=useState<CatalogService|null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -139,11 +141,13 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
           <tbody>{catalog.services.map(service => <tr key={service.id}>
             <td><strong>{service.name}</strong><small>{service.item_kind === 'product' ? `Producto · Comisión ${service.product_commission_percent ?? 0}%` : 'Servicio'}</small>{service.pos_note&&<small>{service.pos_note}</small>}</td><td>{service.price == null ? service.item_kind === 'product' ? 'Por configurar' : 'Precio variable' : formatMoney(service.price)}</td>
             <td>{service.item_kind === 'product' ? 'No aplica' : `${service.duration_minutes} min`}</td><td>{service.active ? 'Activo' : 'Inactivo'}</td>
-            <td><button type="button" className="ops-button" disabled={busy} onClick={() => setEditing(service)}>Editar</button></td>
+            <td><div className="ops-actions"><button type="button" className="ops-button" disabled={busy} onClick={() => setEditing(service)}>Editar</button>
+              {service.item_kind!=='product'&&<button type="button" className="ops-button" disabled={busy} onClick={()=>{setComposition(service);setEditing(null);}}>Composición</button>}</div></td>
           </tr>)}</tbody>
         </table>
       </div>}
     </section>
+    {composition&&catalog&&<ComboEditor key={composition.id} item={composition} catalog={catalog.services} onClose={()=>setComposition(null)} onSaved={()=>{setComposition(null);setMessage('Composición actualizada para los siguientes cobros.');onChanged();}}/>}
     {editing && <form className="ops-card ops-stack" key={draft?.id ?? 'new'} onSubmit={submitService}>
       <h2>{draft ? 'Editar concepto' : 'Nuevo concepto'}</h2>
       <fieldset className="ops-grid" disabled={busy}>

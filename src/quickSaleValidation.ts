@@ -30,6 +30,8 @@ export function checkoutIssues({lines,items,barbers,owner,payment,methods,tip,re
     }
     for(const group of item.combo_definition?.groups??[])if(!group.options.some(option=>option.key===line.choices[group.key]))
       add(`choice:${group.key}`,`Falta seleccionar «${group.label}» en ${name}.`, 'edit','Completar combo');
+    if(Object.keys(line.choices).some(key=>!item.combo_definition?.groups.some(group=>group.key===key)))
+      add('choice-changed',`Las opciones de ${name} cambiaron. Revisa el artículo antes de cobrar.`, 'edit','Actualizar opciones');
     const including=lines.find(other=>other.id!==line.id&&items.some(combo=>combo.id===other.serviceId&&includesItem(combo,other.choices,item)));
     if(including&&!line.asExtra)add('included',`${name} ya está incluido en un combo. Retíralo o confirma que es una unidad adicional de pago.`, 'review','Revisar extra');
   }
@@ -50,6 +52,11 @@ export function checkoutIssues({lines,items,barbers,owner,payment,methods,tip,re
 export function checkoutError(error:unknown,fallback:string) {
   const message=error&&typeof error==='object'&&'message' in error?String(error.message):'';
   const messages:Record<string,string>={
+    'Allocate the full tip to employees':'Reparte la propina completa entre los empleados antes de cobrar.',
+    'Invalid tip distribution':'Revisa los destinatarios y los importes del reparto de propina.',
+    'Financial attempt was cancelled':'Este intento ya se canceló. Resuélvelo para revisar el carrito antes de preparar otro cobro.',
+    'Tip recipient must be active':'Un destinatario de la propina ya no está activo. Actualiza el catálogo y selecciona otro.',
+    'La ficha se consolidó en otro cliente. Busca y selecciona la ficha vigente.':'La ficha se consolidó en otro cliente. Busca y selecciona la ficha vigente.',
     'Select the barber or seller for this item':'Selecciona un barbero o vendedor activo para cada artículo que lo requiera.',
     'Barber must be active':'El barbero elegido ya no está activo. Actualiza el catálogo y selecciona otro.',
     'Service must be active':'Uno de los artículos dejó de estar activo. Actualiza el catálogo y retíralo del carrito.',

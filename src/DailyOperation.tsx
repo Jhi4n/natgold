@@ -9,7 +9,7 @@ import './daily-operation.css';
 export type DailyOperationReport = {
   day: string; revenue: number; commissions: number; after_commissions: number;
   services: number; visits: number; identified_clients: number; unassigned_services: number;
-  paid_to_team: number; pending_commissions: number;
+  paid_to_team: number; pending_commissions: number;pending_team_balance?:number;unallocated_tips?:number;
   by_barber: { id: string | null; name: string; services: number; revenue: number; commissions: number }[];
   by_payment: { payment_method: Payment; visits: number; amount: number }[];
   recent_orders: { id: string; created_at: string; time_recorded?: boolean; client_name: string | null; services: string; payment_method: Payment; amount: number }[];
@@ -47,11 +47,12 @@ export function DailyOperation({ revision }: { revision: number }) {
         <div className="ops-card daily-remaining"><dt>Restante antes de otros gastos</dt><dd>{formatMoney(data.after_commissions)}</dd><small>Ingresos menos comisiones generadas</small></div>
         <div className="ops-card"><dt>Servicios realizados</dt><dd>{formatCount(data.services)}</dd><small>{formatCount(data.identified_clients)} clientes identificados</small></div>
         <div className="ops-card"><dt>Pagado al equipo</dt><dd>{formatMoney(data.paid_to_team)}</dd><small>Entregas registradas en la fecha seleccionada</small></div>
-        <div className="ops-card"><dt>Pendiente de pagar</dt><dd>{formatMoney(data.pending_commissions)}</dd><small>Comisiones pendientes acumuladas a la fecha actual</small></div>
+        <div className="ops-card"><dt>Pendiente de pagar</dt><dd>{formatMoney(data.pending_team_balance??data.pending_commissions)}</dd><small>{data.pending_team_balance!=null?'Comisiones y propinas pendientes acumuladas':'Comisiones pendientes acumuladas a la fecha actual'}</small></div>
       </dl>
       <div className="daily-actions"><a className="admin-primary" href="#registrar">Registrar servicio<ArrowRight size={17} aria-hidden="true"/></a>
         <a className="ops-button" href="#clientes">Consultar clientes</a><a className="ops-button" href="#comisiones">Comisiones y pagos</a></div>
       <p className="daily-note">El restante aún debe cubrir alquiler, insumos, impuestos y otros gastos del negocio. Los pagos al equipo pueden corresponder a servicios de fechas anteriores; las comisiones se descuentan una sola vez al calcular el restante.</p>
+      {!!data.unallocated_tips&&<p className="ops-confirm">Hay {formatMoney(data.unallocated_tips)} de propinas históricas sin reparto registrado. Deben revisarse; no se asignan ni se pagan automáticamente.</p>}
       {!!data.unassigned_services && <p>{formatCount(data.unassigned_services)} servicios anteriores no tienen barbero asignado. Se incluyen en los ingresos y conservan sus datos originales.</p>}
       <section className="ops-card ops-stack"><div className="ops-card-heading"><h2>Rendimiento por barbero</h2><a className="ops-button" href="#equipo/barberos">Ver equipo</a></div>
         {data.by_barber.length ? <div className="ops-table-wrap" tabIndex={0} aria-label="Rendimiento diario por barbero"><table className="daily-team-table"><thead><tr>
