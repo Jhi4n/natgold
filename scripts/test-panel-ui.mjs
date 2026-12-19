@@ -109,7 +109,8 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
           by_barber: [{ id: 'barber-1', name: 'Barbero de prueba', services: 5, revenue: 100, commissions: 40 }],
           by_payment: [{ payment_method: 'cash', visits: 2, amount: 60 }, { payment_method: 'card', visits: 2, amount: 40 }],
           recent_orders: [{ id: 'order-1', created_at: visit.created_at, client_name: 'Cliente del día', services: 'Corte de cabello', payment_method: 'cash', amount: 20 }] }; break;
-        case 'get_mvp_checkout_catalog': data = { services: [{ id: 0, name: 'Corte de cabello', slug: 'corte', active: true, price: 20, duration_minutes: 35 },
+        case 'get_pos_catalog':
+        case 'get_mvp_checkout_catalog': data = { pos_ready:true,services: [{ id: 0, name: 'Corte de cabello', slug: 'corte', active: true, price: 20, duration_minutes: 35,price_mode:'fixed' },
           { id:2,name:'Pomada',slug:'pomada',active:true,price:3,duration_minutes:0,item_kind:'product',product_commission_percent:role==='reception'?null:10 }],
           barbers: [{ id: 'barber-1', name: 'Barbero de prueba', active: true, commission_percent: role==='reception' ? null : 40, service_prices: {}, photo_url: null }],
           payment_methods: ['cash','card'] }; break;
@@ -118,9 +119,13 @@ async function prepare(role, viewport, { signedIn = true, loseFirstResponse = fa
         case 'get_mvp_client_history': data = { visits:1,last_visit:visit.created_at,total_spent:20,usual_barber:'Barbero de prueba',services:[] }; break;
         case 'get_mvp_client_metrics': data = { registered:1,new_this_month:1,returning:0,web_clients:0 }; break;
         case 'get_mvp_dashboard': data = { by_barber: [] }; break;
-        case 'record_mvp_checkout':
+        case 'get_pos_drafts': data={total:0,drafts:[]};break;
+        case 'get_pos_recent_orders': data=sales;break;
+        case 'record_pos_checkout':
           if (lose) { lose=false; await route.abort('failed'); return; }
-          data = { id: body.p_id, amount:body.p_lines.reduce((sum,l)=>sum+l.amount,0),tip:body.p_tip,lines:[] }; break;
+          data = { id: body.p_id,amount:body.p_lines.reduce((sum,l)=>sum+l.amount,0),tip:body.p_tip,lines:[],created_at:new Date().toISOString(),
+            payment_method:body.p_payment_method,channel:body.p_channel,client_name:null,client_id:body.p_client_id,cash_received:body.p_received,
+            cash_change:body.p_received==null?null:body.p_received-body.p_tip-body.p_lines.reduce((sum,l)=>sum+l.amount,0) };break;
         case 'get_my_barber_activity': data = { name: 'Barbero de prueba', services: 2, generated: 15, pending: 5, paid: 10,
           line_count: 1, payment_count: 0, lines: [{ id: 'line-1', created_at: visit.created_at, service_name: 'Corte de prueba', commission: 5, status: 'pending' }], payments: [] }; break;
         case 'get_my_checkout_activity': data = { visits: 1, services: 2, collected: 35,
@@ -167,7 +172,7 @@ try {
     await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
     await page.getByRole('heading', { name: 'Operación del día' }).waitFor();
     await page.getByText('Restante antes de otros gastos', { exact: true }).waitFor();
-    check(await page.locator('.admin-nav-desktop a').allTextContents(), ['Inicio','Registrar servicio','Ventas','Clientes','Equipo','Comisiones y pagos','Configuración']);
+    check(await page.locator('.admin-nav-desktop a').allTextContents(), ['Inicio','Caja rápida','Ventas','Clientes','Equipo','Comisiones y pagos','Configuración']);
     check(await page.locator('.control-chart,.basic-chart,canvas').count(),0,'Daily home has no charts');
     check(calls.some(call=>call.name==='get_basic_impact' || call.name==='get_panel_dashboard'),false);
     const today=await page.getByLabel('Fecha de operación').inputValue();
@@ -193,12 +198,13 @@ try {
   {
     const { page, context, calls, errors } = await prepare('reception', mobile, { loseFirstResponse: true });
     await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
-    await page.getByRole('group',{name:'Servicios activos'}).getByRole('button',{name:/Corte de cabello/}).click();
-    await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
+    await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Corte de cabello/}).click();
+    await page.locator('.quick-mobile-total').click();await page.getByRole('button',{name:'Exacto',exact:true}).click();
+    await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();
-    await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
-    await page.getByText('Venta registrada ·', { exact:false }).waitFor();
-    const records=calls.filter(call=>call.name==='record_mvp_checkout');
+    await page.getByRole('button',{name:/^Reintentar registro/}).click();
+    await page.getByText('Venta registrada correctamente', { exact:true }).waitFor();
+    const records=calls.filter(call=>call.name==='record_pos_checkout');
     check(records.length,2); check(records[0].body,records[1].body,'Checkout retry preserves its ID and service lines');
     check(records[0].body.p_lines[0].barber_id,'barber-1','Every new service has a responsible barber');
     check(calls.some(call=>call.name==='record_basic_visit'),false,'Retired visit form is never used');
@@ -241,14 +247,14 @@ try {
     const { page, context, calls, errors } = await prepare('reception', mobile);
     await page.goto('http://127.0.0.1:4179/?panel=1#clientes');
     await page.getByText('1 visitas encontradas').waitFor();
-    check(await page.locator('.admin-nav-desktop a').allTextContents(),['Registrar servicio','Clientes','Cliente de Oro','Mi actividad']);
+    check(await page.locator('.admin-nav-desktop a').allTextContents(),['Caja rápida','Clientes','Cliente de Oro','Mi actividad']);
     check(await page.getByRole('button', { name: 'Corregir', exact: true }).count(),0);
     check(calls.some(call => call.name === 'get_basic_impact' || call.name==='get_daily_operation'),false,'Reception never loads the private daily report');
     await page.goto('http://127.0.0.1:4179/?panel=1#equipo');
-    await page.getByRole('group',{name:'Servicios activos'}).waitFor();
+    await page.getByRole('group',{name:'Catálogo de caja'}).waitFor();
     check(calls.some(call => call.name === 'get_panel_team'),false);
     await page.goto('http://127.0.0.1:4179/?panel=1#inicio');
-    await page.getByRole('group',{name:'Servicios activos'}).waitFor();
+    await page.getByRole('group',{name:'Catálogo de caja'}).waitFor();
     check(calls.some(call=>call.name==='get_daily_operation'),false,'A direct home URL never loads the private report for reception');
     check(errors,[]); await context.close();
   }
@@ -475,13 +481,14 @@ try {
   {
     const {page,context,calls,errors}=await prepare('admin',mobile);
     await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
-    await page.getByRole('group',{name:'Servicios activos'}).getByRole('button',{name:/Pomada/}).click();
+    await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Pomada/}).click();
+    await page.locator('.quick-mobile-total').click();
     await page.getByLabel('Propina (USD)',{exact:false}).fill('1');
     check(await page.locator('.desk-total').textContent(),'Total a cobrar$4,00','Checkout separates product value and tip');
-    check(await page.locator('.desk-summary').getByText('$0,30',{exact:true}).count(),1,'Product commission estimate uses its catalog percentage');
-    await page.getByRole('button',{name:'Registrar servicio',exact:true}).click();
-    await page.getByText('Venta registrada · $3,00 + $1,00 de propina',{exact:false}).waitFor();
-    const body=calls.find(c=>c.name==='record_mvp_checkout').body;
+    check(await page.locator('.quick-cart').getByText('$0,30',{exact:true}).count(),1,'Product commission estimate uses its catalog percentage');
+    await page.getByRole('button',{name:'Exacto',exact:true}).click();await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
+    await page.getByText('$3,00 en ventas + $1,00 de propina',{exact:false}).waitFor();
+    const body=calls.find(c=>c.name==='record_pos_checkout').body;
     check([body.p_lines[0].service_id,body.p_lines[0].amount,body.p_tip],[2,3,1],'Tip travels independently from product revenue');
     check(errors,[]);await context.close();
   }

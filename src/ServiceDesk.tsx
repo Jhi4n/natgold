@@ -28,8 +28,8 @@ function clientLabel(client: Client) {
   return client.name || client.phone || 'Cliente';
 }
 
-function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabled = false, action }: {
-  onSelect: (client: Client) => void; revision?: number; queryOnly?: boolean; disabled?: boolean; action?: ReactNode;
+export function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabled = false, action,placeholder='Nombre o celular' }: {
+  onSelect: (client: Client) => void; revision?: number; queryOnly?: boolean; disabled?: boolean; action?: ReactNode;placeholder?:string;
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Client[]>([]);
@@ -54,7 +54,7 @@ function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabled = fa
     <div className={queryOnly ? 'desk-search-controls' : undefined}>
       <label className="ops-search"><Search size={18} aria-hidden="true"/>
         <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-          aria-label="Buscar cliente por nombre o celular" placeholder="Nombre o celular" maxLength={100} disabled={disabled}/>
+          aria-label="Buscar cliente por nombre o celular" placeholder={placeholder} maxLength={100} disabled={disabled}/>
       </label>
       {action}
     </div>
@@ -68,8 +68,8 @@ function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabled = fa
   </div>;
 }
 
-function ClientEditor({ client, channel, onSaved, onCancel }: {
-  client?: Client; channel?: Channel; onSaved: (client: Client) => void; onCancel: () => void;
+export function ClientEditor({ client, channel, onSaved, onCancel, compact = false }: {
+  client?: Client; channel?: Channel; onSaved: (client: Client) => void; onCancel: () => void; compact?:boolean;
 }) {
   const id = useRef(client?.id ?? crypto.randomUUID());
   const saving = useRef(false);
@@ -114,21 +114,23 @@ function ClientEditor({ client, channel, onSaved, onCancel }: {
     <fieldset className="ops-grid" disabled={busy}>
       <label>Nombre<input name="name" defaultValue={client?.name ?? ''} maxLength={100} autoComplete="name"/></label>
       <label>Celular<input name="phone" type="tel" defaultValue={client?.phone ?? ''} maxLength={25} autoComplete="tel"/></label>
-      <label>Canal de adquisición<select name="channel" defaultValue={client?.acquisition_channel ?? channel ?? 'unknown'}><ChannelOptions/></select></label>
-      <label>Permiso para enviar promociones<select name="consent" defaultValue={client?.contact_opt_in == null ? '' : client.contact_opt_in ? 'yes' : 'no'}>
+      {!compact && <label>Canal de adquisición<select name="channel" defaultValue={client?.acquisition_channel ?? channel ?? 'unknown'}><ChannelOptions/></select></label>}
+      {!compact && <label>Permiso para enviar promociones<select name="consent" defaultValue={client?.contact_opt_in == null ? '' : client.contact_opt_in ? 'yes' : 'no'}>
         <option value="">Sin registrar</option><option value="yes">Autorizado por el cliente</option><option value="no">Sin autorización</option>
-      </select></label>
+      </select></label>}
     </fieldset>
     <details open={client?.age != null || !!client?.interest ? true : undefined}>
-      <summary>Edad e intereses (opcional)</summary>
+      <summary>{compact?'Información adicional (opcional)':'Edad e intereses (opcional)'}</summary>
       <fieldset className="ops-grid" disabled={busy}>
         <label>Edad<input name="age" type="number" min="1" max="120" defaultValue={client?.age ?? ''}/></label>
         <label>Intereses<input name="interest" maxLength={120} defaultValue={client?.interest ?? ''} placeholder="Ej. asesoría de estilo"/></label>
+        {compact && <label>Canal de adquisición<select name="channel" defaultValue={channel??'unknown'}><ChannelOptions/></select></label>}
+        {compact && <label>Permiso para promociones<select name="consent" defaultValue=""><option value="">Sin registrar</option><option value="yes">Autorizado por el cliente</option><option value="no">Sin autorización</option></select></label>}
       </fieldset>
     </details>
     {error && <p className="ops-error" role="alert">{error}</p>}
     <div className="ops-actions">
-      <button className="admin-primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar cliente'}</button>
+      <button className="admin-primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : compact?'Guardar y continuar venta':'Guardar cliente'}</button>
       <button className="ops-button" type="button" onClick={onCancel} disabled={busy}>Cancelar</button>
     </div>
   </form>;

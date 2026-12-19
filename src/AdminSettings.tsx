@@ -12,6 +12,7 @@ import { getBusinessSettings, saveBusinessSettings } from './panelSettings';
 import type { BusinessSettings } from './panelSettings';
 import { moduleLabels, readPanelModules, savePanelModule } from './panelAccess';
 import type { Module } from './panelAccess';
+import { posCategories } from './quickSaleApi';
 
 const requestError = (error: unknown, fallback: string, file = 'panel-configuracion.sql') => operationError(error, fallback, file);
 
@@ -111,7 +112,10 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
     void update(async () => {
       await saveService({ id: existing?.id ?? null, slug, name, active: data.has('active'),
         price: price === '' ? null : Number(price), duration_minutes: Number(data.get('duration')),
-        item_kind: String(data.get('kind')) as 'service' | 'product', product_commission_percent: Number(data.get('productCommission')) });
+        item_kind: String(data.get('kind')) as 'service' | 'product', product_commission_percent: Number(data.get('productCommission')),
+        pos_category:String(data.get('category')) as CatalogService['pos_category'],price_mode:String(data.get('mode')) as CatalogService['price_mode'],
+        reference_price:String(data.get('reference'))===''?null:Number(data.get('reference')),
+        minimum_price:String(data.get('minimum'))===''?null:Number(data.get('minimum')),pos_featured:data.has('featured'),pos_note:String(data.get('note')).trim()||null });
       setEditing(null);
     }, 'Concepto del catálogo guardado.');
   }
@@ -133,7 +137,7 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
       {catalog && <div className="ops-table-wrap" tabIndex={0} aria-label="Catálogo">
         <table><thead><tr><th>Servicio</th><th>Precio</th><th>Duración</th><th>Estado</th><th>Edición</th></tr></thead>
           <tbody>{catalog.services.map(service => <tr key={service.id}>
-            <td><strong>{service.name}</strong><small>{service.item_kind === 'product' ? `Producto · Comisión ${service.product_commission_percent ?? 0}%` : 'Servicio'}</small></td><td>{service.price == null ? service.item_kind === 'product' ? 'Por configurar' : 'Precio variable' : formatMoney(service.price)}</td>
+            <td><strong>{service.name}</strong><small>{service.item_kind === 'product' ? `Producto · Comisión ${service.product_commission_percent ?? 0}%` : 'Servicio'}</small>{service.pos_note&&<small>{service.pos_note}</small>}</td><td>{service.price == null ? service.item_kind === 'product' ? 'Por configurar' : 'Precio variable' : formatMoney(service.price)}</td>
             <td>{service.item_kind === 'product' ? 'No aplica' : `${service.duration_minutes} min`}</td><td>{service.active ? 'Activo' : 'Inactivo'}</td>
             <td><button type="button" className="ops-button" disabled={busy} onClick={() => setEditing(service)}>Editar</button></td>
           </tr>)}</tbody>
@@ -145,9 +149,17 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
       <fieldset className="ops-grid" disabled={busy}>
         <label>Nombre<input name="name" maxLength={100} defaultValue={draft?.name} required/></label>
         <label>Tipo<select name="kind" defaultValue={draft?.item_kind ?? 'service'}><option value="service">Servicio</option><option value="product">Producto</option></select></label>
+        <label>Categoría de caja<select name="category" defaultValue={draft?.pos_category??(draft?.item_kind==='product'?'other':'cuts')}>
+          {Object.entries(posCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label>Forma de indicar el precio<select name="mode" defaultValue={draft?.price_mode??(draft?.price==null?'manual':'fixed')}>
+          <option value="manual">Precio variable al cobrar</option><option value="fixed">Tarifa fija</option><option value="from">Desde un precio mínimo</option></select></label>
         <label>Precio base (USD)<input name="price" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.price ?? ''}/><small>Déjalo vacío para que el administrador indique el importe en cada cobro.</small></label>
         <label>Duración del servicio en minutos<input name="duration" type="number" min="1" max="600" defaultValue={draft?.duration_minutes || 30} required/></label>
         <label>Comisión por producto (%)<input name="productCommission" type="number" min="0" max="100" step=".01" defaultValue={draft?.product_commission_percent ?? 0}/><small>Solo para productos. Los servicios usan la comisión del barbero.</small></label>
+        <label>Precio de referencia (USD)<input name="reference" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.reference_price??''}/></label>
+        <label>Precio mínimo si es «Desde» (USD)<input name="minimum" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.minimum_price??''}/></label>
+        <label>Nota del catálogo<input name="note" maxLength={500} defaultValue={draft?.pos_note??''}/></label>
+        <label className="ops-check"><input name="featured" type="checkbox" defaultChecked={draft?.pos_featured??false}/> Destacado en caja</label>
         <label className="ops-check"><input name="active" type="checkbox" defaultChecked={draft?.active ?? true}/> Disponible en recepción</label>
       </fieldset>
       <div className="ops-actions"><button type="submit" className="admin-primary" disabled={busy}>Guardar concepto</button>

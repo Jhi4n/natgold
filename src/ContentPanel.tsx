@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   ArrowUpRight, BarChart3, CircleAlert, Crown, Ellipsis, House, ListChecks,
-  LoaderCircle, LockKeyhole, LogOut, Megaphone, Plus, Scissors, Settings, UserRound, Users, Wallet,
+  LoaderCircle, LockKeyhole, LogOut, Megaphone, Plus, Scissors, Settings, ShoppingCart, UserRound, Users, Wallet,
 } from 'lucide-react';
 import { ContentEditor } from './ContentEditor';
 import { AdminSettings } from './AdminSettings';
@@ -13,7 +13,8 @@ import { GoldCampaignPanel } from './GoldCampaign';
 import { TeamBarbers, CommissionLedger } from './CommercialLedger';
 import { SalesDashboard } from './SalesDashboard';
 import { ReceptionPanel } from './ReceptionPanel';
-import { ClientsPage, ServiceDesk } from './ServiceDesk';
+import { ClientsPage } from './ServiceDesk';
+import { QuickSalePage } from './QuickSalePage';
 import { VisitCampaignPanel } from './Visit';
 import { matchesRecoveryLink, supabase } from './content';
 import { BasicGoldCampaign, BasicHistory } from './BasicPanel';
@@ -28,7 +29,7 @@ type Access = PanelAccess & { userId: string; failed?: boolean };
 
 const panelPages = [
   { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, module: 'daily_operation', description: 'Rendimiento del día, ingresos, comisiones y pagos al equipo.' },
-  { id: 'registrar', label: 'Registrar servicio', short: 'Registrar', icon: Scissors, module: 'visit_registration', description: 'Selecciona los servicios, asigna al barbero y confirma el pago.' },
+  { id: 'registrar', label: 'Caja rápida', short: 'Caja', icon: ShoppingCart, module: 'visit_registration', description: 'Registra servicios, agrega productos y cobra en una sola pantalla.' },
   { id: 'ventas', label: 'Ventas', short: 'Ventas', icon: ListChecks, module: 'advanced_sales', description: 'Control y análisis comercial de tu negocio.' },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users, module: 'basic_customer_history', description: 'Administra los clientes y consulta su historial de servicios.' },
   { id: 'oro', label: 'Cliente de Oro', short: 'Cliente de Oro', icon: Crown, module: 'golden_customer_campaign', description: 'Consulta las participaciones confirmadas y la entrega del premio.' },
@@ -142,7 +143,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const onChanged = () => setRevision(previous => previous + 1);
   const views = {
     inicio: <DailyOperation revision={revision}/>,
-    registrar: <ServiceDesk owner={owner} revision={revision} onChanged={onChanged} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
+    registrar: <QuickSalePage owner={owner} revision={revision} onChanged={onChanged} active={active==='registrar'} historyAllowed={canUse(access,'basic_customer_history')} currentUser={session.user.id} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
     clientes: advancedSales ? <ClientsPage owner={owner} revision={revision} onChanged={onChanged} loyaltyEnabled={canUse(access,'advanced_loyalty')}
       createRequest={active === 'clientes' && section === 'nuevo' ? requestedPage : undefined}/>
       : <BasicHistory revision={revision} onChanged={onChanged} canCorrect={owner && canUse(access, 'visit_registration')}
@@ -180,7 +181,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     if (active) setOpened(pagesOpened => pagesOpened.includes(active) ? pagesOpened : [...pagesOpened, active]);
   }, [active]);
 
-  return <div className={`admin-workspace${pages.length > 1 ? ' admin-workspace-navigation' : ''}${collapsed ? ' admin-collapsed' : ''}${active === 'ventas' ? ' admin-sales-workspace' : ''}`}>
+  return <div className={`admin-workspace${pages.length > 1 ? ' admin-workspace-navigation' : ''}${collapsed ? ' admin-collapsed' : ''}${active === 'ventas' ? ' admin-sales-workspace' : ''}${active === 'registrar' ? ' admin-pos-workspace' : ''}`}>
     <div className={pages.length ? 'admin-layout' : 'admin-layout admin-layout-empty'}>
       {pages.length > 0 && <aside className="admin-sidebar">
         <div className="admin-sidebar-inner">
@@ -209,7 +210,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
           <div className={`admin-workspace-brand${current ? '' : ' admin-workspace-brand-visible'}`}><PanelBrand/></div>
           {current && <div className="admin-page-title" key={active}>
             {active !== 'inicio' && <span className="admin-page-icon"><current.icon size={31} strokeWidth={1.7} aria-hidden="true"/></span>}
-            <div><h1>{current.label}</h1><p>{current.description}</p></div>
+            <div><h1>{active==='registrar'?'Caja rápida / Registrar venta':current.label}</h1><p>{current.description}</p></div>
           </div>}
           <div className="admin-topbar-actions">
             {current && active !== 'registrar' && canRegister && <a className="admin-quick-sale" href="#registrar" aria-label="Registrar servicio">

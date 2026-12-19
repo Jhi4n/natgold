@@ -155,3 +155,7 @@ Por presentación, se pueden destacar los tres combos y los servicios frecuentes
 6. Mantener las comisiones configuradas y definir el responsable de una venta exclusiva de productos cuando no intervenga un barbero.
 
 La próxima sincronización debería mostrar qué identidades se reutilizan, qué conceptos son nuevos y qué diferencias quedan pendientes. La migración de catálogo debe estar separada de la importación de ventas del 10/12/2026 y conservar precios, comisiones y estados históricos.
+
+## Implementación posterior del panel
+
+La revisión ya se llevó a **Caja rápida**, documentada en [CAJA-RAPIDA.md](CAJA-RAPIDA.md). El catálogo se activa con [panel-caja-rapida.sql](panel-caja-rapida.sql), sin modificar los importes históricos. Incluye categorías, referencias de precio, cobros variables, elecciones incluidas en Plus/Premium y un VIP pendiente de confirmar. La página de análisis por sí sola no cambiaba el panel; la nueva pantalla requiere el frontend actualizado y esa migración.

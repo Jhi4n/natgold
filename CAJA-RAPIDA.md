@@ -1,0 +1,77 @@
+# Caja rápida de NATGOLD
+
+La pantalla `/?panel=1#registrar` reemplaza el formulario anterior por un catálogo con búsqueda y categorías, selección de cliente y barbero, carrito y cobro visibles en una sola página. El enlace existente se conserva y el menú ahora dice **Caja rápida**.
+
+## Activación
+
+1. Con la administración operativa y `panel-ventas.sql` instalados, ejecutar **[panel-caja-rapida.sql](panel-caja-rapida.sql)** en Supabase SQL Editor. Si se van a cargar las filas del Excel, ejecutar antes su importador.
+2. Publicar el frontend actualizado. En desarrollo local, configurar `.env.local` según `.env.example` e iniciar Vite; en el sitio publicado se necesita desplegar esta versión además de ejecutar el SQL.
+3. Abrir **Caja rápida**. Si falta la migración, se muestra el catálogo disponible junto a la indicación de activación, y el nuevo cobro queda deshabilitado.
+
+El archivo es transaccional y se puede volver a ejecutar. Añade metadatos al catálogo, detalles a las líneas y datos de cobro a las órdenes. No borra ni renumera servicios, clientes, barberos, ventas ni pagos anteriores. Una coincidencia ambigua del catálogo aborta la sincronización y solicita revisar sus identidades.
+
+Si una copia anterior mostró «No se pudo actualizar la validación de caja», volver a copiar y ejecutar el archivo completo actualizado. La adaptación ahora tolera espacios, tabulaciones, mayúsculas y saltos de línea distintos en las funciones existentes. Cada validación se adapta por separado, también en actualizaciones parciales. Si encuentra lógica distinta, detiene la transacción e identifica la función y el bloque, junto con una consulta `pg_get_functiondef` para revisar la definición real. El fallo anterior no confirmó los cambios de esa ejecución.
+
+## Catálogo y tarifas
+
+Los servicios del PDF se incorporan como referencias de precio y cobros variables. Los servicios ya configurados conservan sus precios, comisiones, actividad y duración. Las bebidas y snacks nuevos toman los precios publicados en el PDF y comienzan sin comisión por producto: el PDF no proporciona esos porcentajes. Sus tarifas y comisiones se configuran desde **Configuración → Catálogo y pagos**.
+
+Las coincidencias por nombre normalizan mayúsculas, acentos y signos como «+». Fade y Taper conservan sus identidades existentes. El corte genérico no se fusiona automáticamente con Classic Men y las cejas históricas no se convierten en depilación de cejas. Una venta histórica de producto sin identificar no se renombra a Monster.
+
+**Corte VIP permanece inactivo cuando es nuevo**, con una nota sobre los precios $14,99/$15,00 y sus inclusiones distintas. No se inventa una tarifa de agua individual. Las duraciones iniciales de conceptos nuevos son administrativas y deben ajustarse: el PDF no las publica.
+
+El administrador puede editar categoría, tipo de precio, referencia, mínimo, destacado, nota, actividad, duración y porcentaje de producto. Los modos son **fijo**, **variable al cobrar** y **desde un mínimo**. Recepción puede indicar precios variables de artículos configurados con ese modo, respetando mínimos; mantiene la tarifa o promoción autorizada en los artículos fijos. Un artículo gratuito requiere administrador. Estos límites se verifican también en Supabase.
+
+Los accesos frecuentes usan las ventas del día y los destacados del catálogo cuando falta historial. La búsqueda ignora tildes y mayúsculas y atraviesa las categorías. No se muestran conteos de popularidad inventados.
+
+## Venta y cobro
+
+- Se puede empezar por el cliente, el artículo o el barbero. El cliente es opcional y el nuevo cliente se crea en una ventana compacta conservando el carrito. El consentimiento comercial sigue sin seleccionarse automáticamente.
+- Un servicio o producto fijo se agrega con un clic. Los importes variables y las elecciones de combos se completan en una ventana compacta.
+- El carrito permite cantidades, eliminación, observaciones y edición de importe según permisos. Cada venta admite hasta 20 unidades, reutilizando el límite de la transacción existente.
+- Un producto sin comisión puede venderse sin barbero. Si tiene comisión configurada, se requiere vendedor/barbero; los servicios siempre requieren profesional.
+- Servicios, productos, descuentos y propinas permanecen separados. Las comisiones informativas se muestran solo al administrador y no se descuentan del cobro al cliente.
+- Efectivo exige recibido suficiente y calcula cambio. Transferencia/tarjeta permiten referencia opcional y no simulan confirmación bancaria.
+- El registro usa una sola transacción sobre las órdenes y líneas existentes. Una falla revierte la operación completa.
+
+Después del cobro se confirma el importe y cambio, y se actualiza el historial reciente. El detalle conserva las elecciones incluidas, notas, referencia y efectivo recibido. Las anulaciones siguen usando los permisos y motivos existentes.
+
+## Combos y extras
+
+Plus permite seleccionar agua/café/té. Premium añade lavado, hidratación y la elección de barba o cejas. Sus opciones se guardan como **detalles incluidos**, sin crear líneas de venta ni comisiones adicionales.
+
+Al agregar un artículo ya incluido, la caja lo advierte y permite solicitar explícitamente una **unidad adicional de pago**. Supabase rechaza el cobro duplicado cuando no se marcó esa intención.
+
+La franja de sugerencias muestra hasta dos complementos o mejoras según el carrito y su precio de referencia o tarifa del profesional. Un corte sencillo o Plus puede mejorar a Premium; no se ofrece sustituir silenciosamente una promoción ni un corte con un importe superior. Lavados, cejas y bebidas incluidos se excluyen de los extras sugeridos. Una bebida puede sugerir un snack y un snack una bebida. La franja se puede ocultar y se renueva cuando cambia el carrito.
+
+La mejora abre una confirmación con el nuevo subtotal. Conserva las elecciones compatibles del combo anterior o propone como bebida incluida una que ya está en el carrito. Al confirmar sustituye el corte y absorbe las unidades que pasan a estar incluidas, ajustando el importe a su cantidad. Conserva extras marcados expresamente como adicionales, unidades que excedan lo incluido y servicios de otro profesional. Las coincidencias restantes siguen requiriendo revisión como adicionales de pago. El cálculo previo no registra ingresos: solo el cobro confirmado crea la venta y la comisión.
+
+Los componentes de los combos iniciales se definen en la migración. La edición visual avanzada de su composición no forma parte del editor de precios actual; sus tarifas y notas sí se pueden administrar.
+
+## Borradores y confirmaciones
+
+**Guardar borrador** y **Dejar pendiente** persisten la venta en Supabase, exclusivamente para su usuario. Se pueden recuperar desde los botones superiores. Crear otra venta o recuperar una distinta pide conservar o descartar el carrito abierto. Los borradores no afectan ventas, atenciones ni comisiones.
+
+La revisión del borrador evita sobrescribir cambios de otra sesión. Al cobrarlo se elimina dentro de la misma transacción; no puede cobrarse dos veces desde dos ventanas. Los reintentos del guardado también conservan identidad y revisión.
+
+Si se pierde la respuesta de un cobro, el carrito queda temporalmente bloqueado y el reintento conserva el mismo identificador y datos. Esa solicitud pendiente se conserva en la sesión del navegador, identificada por usuario, incluso al recargar. **Consultar confirmación** busca el registro sin crear otra venta. Los errores definidos por el servidor en el primer intento permiten corregir el carrito; tras una respuesta incierta se conserva la solicitud hasta resolver su estado.
+
+## Atajos y adaptación
+
+F1 inicia otra venta con confirmación si hay cambios; F2 busca cliente, F3 busca artículo, F4 enfoca barbero, F8 guarda borrador y F9 abre el cobro o registra cuando los datos son válidos. Escape cierra ventanas. Los atajos solo actúan mientras Caja rápida está activa.
+
+En escritorio se mantienen catálogo y carrito en columnas, con navegación lateral estrecha, cliente y barbero en barras compactas y doce accesos frecuentes. A 1366 px el catálogo muestra cuatro columnas de tarjetas. Las categorías y la búsqueda permiten recorrer el catálogo completo con desplazamiento dentro de la lista. En celular se muestran dos columnas de artículos y un botón inferior con el total que abre el cobro. Se conserva la navegación web y sus permisos. Este ajuste visual utiliza la migración de Caja rápida existente y se activa al actualizar el frontend.
+
+## Archivos y comprobaciones
+
+- `src/QuickSalePage.tsx`, `QuickSaleCart.tsx`, `QuickSaleDialogs.tsx` y `quick-sale.css`: flujo y presentación.
+- `src/quickSaleApi.ts` y `quickSaleModel.ts`: acceso a datos, categorías y cálculos monetarios en centavos.
+- `src/ServiceDesk.tsx`: controles de cliente reutilizados; `ContentPanel.tsx`: navegación; `AdminSettings.tsx` y `commerce.ts`: configuración; `SaleDetailDrawer.tsx`: detalles del cobro.
+- `panel-caja-rapida.sql`: catálogo, validaciones, registro transaccional y borradores privados.
+- `scripts/test-pos.mjs`: PostgreSQL aislado, permisos, catálogo sin duplicados, precios, combos, pagos, borradores y reintentos.
+- `src/quickSaleSuggestions.ts` y `scripts/test-pos-suggestions.mjs`: recomendaciones según el carrito, precios de referencia, cantidades incluidas y conservación de extras pagados.
+- `scripts/test-pos-ui.mjs`: navegador conectado a RPC reales de PostgreSQL de prueba mediante un adaptador HTTP local. Cubre los casos A–F del documento, pérdida de confirmación, recarga y consulta del registro.
+
+`npm test`, `npm run test:ui` y `npm run build` comprueban el panel. Las capturas de verificación se guardan en `.test-artifacts/quick-sale-desktop.png` y `quick-sale-mobile.png`, con datos de prueba aislados.
+
+Quedan fuera de esta etapa la conciliación bancaria automática, facturación/impresión fiscal y control de existencias. No se añaden botones de esas integraciones. Inicio y Ventas conservan sus reglas del paquete diario.

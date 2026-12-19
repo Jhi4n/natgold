@@ -4,7 +4,7 @@ El sistema actual usa el **rol Administrador (`admin`)** para el cliente y **Sup
 
 ## Activar esta etapa
 
-1. Aplica las migraciones históricas en el orden del README. Las últimas son `panel-basico.sql`, `panel-oro-canales.sql`, `panel-equipo.sql`, **[panel-administracion.sql](panel-administracion.sql)** y **[panel-ventas.sql](panel-ventas.sql)**. Si la administración operativa ya está instalada, ejecuta únicamente `panel-ventas.sql` en Supabase SQL Editor y publica el frontend actualizado.
+1. Aplica las migraciones históricas en el orden del README. Las últimas son `panel-basico.sql`, `panel-oro-canales.sql`, `panel-equipo.sql`, **[panel-administracion.sql](panel-administracion.sql)**, **[panel-ventas.sql](panel-ventas.sql)** y **[panel-caja-rapida.sql](panel-caja-rapida.sql)**. Si Ventas ya está instalado, ejecuta únicamente `panel-caja-rapida.sql` en Supabase SQL Editor y publica el frontend actualizado. La importación histórica, si se necesita, se realiza antes de Caja rápida.
 2. La migración convierte las cuentas de esta barbería que tenían el rol `owner` en `admin`, conservando sus contraseñas e historial. Las cuentas de `campaign_owners` continúan como superadministradores. Recepción y barberos mantienen sus roles.
 3. Comprueba los servicios y precios en **Configuración → Catálogo y pagos**, y los barberos activos y porcentajes en **Equipo → Barberos y comisiones**.
 4. Publica el frontend actualizado. Para crear nuevas cuentas de empleados, conserva desplegada la función `provision-employee` y la configuración de recuperación de Supabase Auth descrita en el README.
@@ -15,7 +15,7 @@ Las migraciones pueden volver a aplicarse respetando ese orden. No se eliminan t
 ## Menú del administrador
 
 - **Inicio:** resumen de una fecha, disponible exclusivamente para administrador y superadministrador, tanto en interfaz como en API.
-- **Registrar servicio:** cliente opcional, servicios/productos, barbero responsable, precio, pago, propina y canal de llegada. Conserva precios y comisiones aplicados al registrar cada concepto.
+- **Caja rápida:** catálogo por categorías, cliente opcional, carrito de servicios/productos, combos, profesional, precios variables, pago, cambio, propina y canal de llegada. Conserva precios y comisiones aplicados al registrar cada concepto. Véase [CAJA-RAPIDA.md](CAJA-RAPIDA.md).
 - **Clientes:** fichas e historial de atención.
 - **Ventas:** análisis diario, filtros compartidos, registro, exportación y anulación con motivo. Semana y Mes quedan bloqueados en el paquete del administrador.
 - **Equipo:** personal y accesos, más fichas de barberos, precios y porcentajes de comisión.
@@ -65,7 +65,7 @@ Para cargar las **15 filas reales del Excel del 10 de diciembre de 2026**, ejecu
 
 Los resultados son **$120 en ventas** ($115 cortes, $2 cejas, $3 productos), **$58,80 comisiones**, **$61,20 saldo**, **15 atenciones** y **$1 en propinas registradas**. Hay cinco filas sin información de propina: permanecen como nulas. La venta de $3 no tiene descripción y se identifica como **Producto sin especificar (Excel)**; ese producto nuevo permanece inactivo hasta identificarlo.
 
-**Los precios todavía son variables.** Corte Plus, Corte Premium y Cejas se registran en el catálogo y los servicios nuevos quedan activos sin precio base. El administrador indica el importe en **Registrar servicio → Precio aplicado (USD)** en cada atención; cada venta conserva el valor y la comisión realmente aplicados. El importador también activa los servicios sin precio de una carga anterior, sin duplicar clientes ni atenciones. Las tarifas y precios personalizados que ya existan se conservan. Recepción mantiene sus permisos actuales y utiliza tarifas configuradas; los cobros sin tarifa los registra el administrador. El resultado del SQL incluye `catalogo_servicios` para revisar el estado de cada concepto.
+**Los precios todavía son variables.** Corte Plus, Corte Premium y Cejas se registran en el catálogo y los servicios nuevos quedan activos sin precio base. El importe se indica en **Caja rápida → elegir artículo → Precio aplicado (USD)**; cada venta conserva el valor y la comisión realmente aplicados. El importador también activa los servicios sin precio de una carga anterior, sin duplicar clientes ni atenciones. Las tarifas y precios personalizados que ya existan se conservan. Con la migración de Caja rápida, recepción puede indicar importes de artículos configurados como variables o «desde»; los artículos fijos siguen usando tarifa/promoción autorizada. El resultado del importador incluye `catalogo_servicios` para revisar el estado de cada concepto.
 
 Las comisiones importadas quedan pendientes de liquidar. El Excel no acredita una entrega al empleado, por lo que el script no las marca pagadas.
 

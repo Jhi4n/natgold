@@ -40,6 +40,8 @@ export function SaleDetailDrawer({ order, canVoid, onClose, onChanged }: {
     {detail.client_id && <a className="sales-inline-link" href="#clientes" onClick={onClose}>Consultar ficha del cliente</a>}
     <ul className="sales-drawer-lines">{detail.lines.map(line => <li key={line.id}>
       <div><strong>{line.service_name}</strong><small>{line.item_kind === 'product' ? 'Producto' : 'Servicio'} · {line.barber_name ?? 'Sin barbero registrado'}</small>
+        {line.combo_details?.included.map(part=><small key={part.key}>{part.label} · Incluido</small>)}
+        {line.as_extra&&<small>Unidad adicional de pago</small>}{line.item_note&&<small>{line.item_note}</small>}
         {line.promotion_title && <small>{line.promotion_title}</small>}
         {line.commission_amount != null && <small>Comisión aplicada: {formatMoney(line.commission_amount)} ({line.commission_percent}%)</small>}</div><b>{formatMoney(line.amount)}</b>
     </li>)}</ul>
@@ -50,7 +52,11 @@ export function SaleDetailDrawer({ order, canVoid, onClose, onChanged }: {
       <div><dt>Total cobrado{detail.tip == null ? ' conocido' : ''}</dt><dd>{formatMoney(detail.amount+(detail.tip ?? 0))}</dd></div>
       {detail.commission_amount != null && <div><dt>Comisiones</dt><dd>{formatMoney(detail.commission_amount)}</dd></div>}
       <div><dt>Método de pago</dt><dd>{payments[detail.payment_method]}</dd></div><div><dt>Canal de llegada</dt><dd>{channels[detail.channel]}</dd></div>
+      {detail.cash_received!=null&&<div><dt>Efectivo recibido</dt><dd>{formatMoney(detail.cash_received)}</dd></div>}
+      {detail.cash_change!=null&&<div><dt>Cambio entregado</dt><dd>{formatMoney(detail.cash_change)}</dd></div>}
+      {detail.payment_reference&&<div><dt>Referencia de pago</dt><dd>{detail.payment_reference}</dd></div>}
     </dl>
+    {detail.checkout_note&&<p className="sales-muted">{detail.checkout_note}</p>}
     <small className="sales-muted">Identificador: {detail.id}</small>
     {detail.voided_at && <p className="ops-error">Anulada el {formatSaleDate(detail.voided_at)}. {detail.void_reason}</p>}
     {message && <p className="ops-success" role="status">{message}</p>}

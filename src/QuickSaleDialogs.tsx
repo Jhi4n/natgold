@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { ClientEditor } from './ServiceDesk';
+import type { Client, Channel } from './operations';
+import { formatMoney, formatSaleDate } from './operations';
+import type { CatalogBarber } from './commerce';
+import type { Offer } from './content';
+import { offerTime } from './content';
+import type { CartLine, PosItem, SaleDraft } from './quickSaleApi';
+import { configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
+import { upgradeContents } from './quickSaleSuggestions';
+
+export function PosDialog({ title,children,onClose,busy=false,wide=false }: {title:string;children:ReactNode;onClose:()=>void;busy?:boolean;wide?:boolean}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const element=ref.current;const overflow=document.body.style.overflow;element?.showModal();document.body.style.overflow='hidden';
+    return()=>{element?.close();document.body.style.overflow=overflow;};},[]);
+  return <dialog className={`ops quick-dialog${wide?' quick-dialog-wide':''}`} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+    <div className="quick-section-head"><h2>{title}</h2><button type="button" className="quick-icon-button" disabled={busy} aria-label="Cerrar ventana" onClick={onClose}><X size={20}/></button></div>{children}
+  </dialog>;
+}
+export function QuickCustomerDialog({ channel,onSaved,onClose }: {channel:Channel;onSaved:(client:Client)=>void;onClose:()=>void}) {
+  return <PosDialog title="Nuevo cliente" onClose={onClose}><ClientEditor compact channel={channel} onSaved={onSaved} onCancel={onClose}/></PosDialog>;
+}
+export function ConfigureItemDialog({ item,existing,barber,owner,offers,upgrade,onSave,onClose }: {
+  item:PosItem;existing?:CartLine;barber?:CatalogBarber;owner:boolean;offers:Offer[];onSave:(amount:string,choices:Record<string,string>,note:string,promotionId:string)=>void;onClose:()=>void;
+  upgrade?:{source:CartLine;sourceName:string;lines:CartLine[];items:PosItem[];choices?:Record<string,string>};
+}) {
+  const base=configuredPrice(item,barber);const mode=resolvedMode(item);
+  const [amount,setAmount]=useState(!owner&&mode==='fixed'&&base!=null?String(base):existing?.amount??(base==null?'':String(base)));
+  const [choices,setChoices]=useState<Record<string,string>>(existing?.choices??upgrade?.choices??{});
+  const [note,setNote]=useState(existing?.note??upgrade?.source.note??'');
+  const [promotion,setPromotion]=useState(existing?.promotionId??'');
+  const [error,setError]=useState('');
+  const validOffers=offers.filter(o=>o.service===item.id && (!o.kind||o.kind==='promotion') && o.price!=null
+    &&(base==null||o.price<=base)&&offerTime(o.starts)<=Date.now()&&Date.now()<offerTime(o.ends));
+  const offer=validOffers.find(o=>o.id===promotion);
+  const applied=offer?.price!=null?String(offer.price):amount;
+  const editable=owner||mode!=='fixed';
+  const upgradePlan=upgrade?upgradeContents(upgrade.lines,upgrade.items,upgrade.source,item,choices):null;
+  const before=upgrade?.lines.reduce((sum,line)=>sum+(validAmount(line.amount)?moneyCents(Number(line.amount))*line.quantity:0),0)??0;
+  const increase=upgrade&&validAmount(applied)?(moneyCents(Number(applied))-moneyCents(Number(upgrade.source.amount)))*upgrade.source.quantity-(upgradePlan?.credit??0):null;
+  function submit(e:FormEvent){e.preventDefault();
+    if(!validAmount(applied)){setError('Ingresa un precio válido con hasta dos decimales.');return;}
+    if(!owner&&Number(applied)<=0){setError('Un administrador debe autorizar los artículos gratuitos.');return;}
+    if(!owner && mode==='from' && Number(applied)<(item.minimum_price??item.reference_price??0) && Number(applied)!==base){setError('El importe debe cubrir el precio mínimo del servicio o coincidir con la tarifa del profesional.');return;}
+    if(item.combo_definition?.groups.some(g=>!g.options.some(o=>o.key===choices[g.key]))){setError('Selecciona los complementos incluidos.');return;}
+    if(promotion&&!offer){setError('La promoción ya no está disponible.');return;}
+    onSave(applied,choices,note,promotion);
+  }
+  return <PosDialog title={item.name} onClose={onClose}><form className="quick-item-configuration" onSubmit={submit}>
+    {upgrade&&<div className="quick-upgrade-preview"><strong>Mejora de {upgrade.sourceName}{upgrade.source.quantity>1?` × ${upgrade.source.quantity}`:''}</strong>
+      <p>Este combo sustituye el corte seleccionado.</p>
+      {upgradePlan?.absorbed.map((part,index)=><p key={index}>{part.quantity} × {part.name}: incluido, se retira su cobro de {formatMoney(part.cents/100)}.</p>)}
+      {increase!=null&&<div><span>Subtotal de artículos: <b>{formatMoney((before+increase)/100)}</b></span><span>{increase>0?'+':increase<0?'−':''}{formatMoney(Math.abs(increase)/100)} respecto al carrito</span></div>}
+    </div>}
+    {item.pos_note && <p className="quick-muted">{item.pos_note}</p>}
+    {!owner&&mode==='fixed'&&existing&&Number(existing.amount)!==base&&<p className="quick-muted">Se aplicará la tarifa actual del catálogo al guardar el cambio.</p>}
+    <label>Precio aplicado (USD)<input type="number" min={!owner&&mode==='from'?Math.min(base??item.minimum_price??item.reference_price??0,item.minimum_price??item.reference_price??0):0} max="9999999999.99" step=".01" autoFocus={editable&&base==null}
+      value={applied} readOnly={!editable||!!offer} required onChange={e=>{setAmount(e.target.value);setError('');}}/></label>
+    {base==null && item.reference_price!=null && <div className="quick-reference"><span>{mode==='from'?'Desde':'Referencia del catálogo'}: {formatMoney(item.reference_price)}</span>
+      <button type="button" className="ops-button" onClick={()=>setAmount(String(item.reference_price))}>Usar referencia</button></div>}
+    {item.combo_definition?.included.length ? <details className="quick-included" open={!upgrade}><summary>Incluido en el precio</summary><ul>{item.combo_definition.included.map(i=><li key={i.key}>{i.label}</li>)}</ul></details>:null}
+    {item.combo_definition?.groups.map(group=><fieldset className="quick-choice-group" key={group.key}><legend>{group.label}</legend>
+      {group.options.map(option=><label key={option.key}><input type="radio" name={group.key} value={option.key} checked={choices[group.key]===option.key} required
+        onChange={()=>{setChoices(v=>({...v,[group.key]:option.key}));setError('');}}/><span>{option.label}</span></label>)}</fieldset>)}
+    {validOffers.length>0 && <label>Promoción<select value={promotion} onChange={e=>setPromotion(e.target.value)}><option value="">Sin promoción</option>
+      {validOffers.map(o=><option key={o.id} value={o.id}>{o.title} · {formatMoney(o.price??0)}</option>)}</select></label>}
+    <label>Observación del artículo (opcional)<input value={note} onChange={e=>setNote(e.target.value)} maxLength={240}/></label>
+    {error&&<p className="ops-error" role="alert">{error}</p>}
+    <div className="ops-actions"><button type="submit" className="admin-primary">{upgrade?'Aplicar mejora':existing?'Guardar cambios':'Agregar a la venta'}</button><button type="button" className="ops-button" onClick={onClose}>Cancelar</button></div>
+  </form></PosDialog>;
+}
+export function DraftsDialog({ drafts,filter,busy,error,onRestore,onDelete,onClose }: {
+  drafts:SaleDraft[];filter:'draft'|'pending';busy:boolean;error:string;onRestore:(d:SaleDraft)=>void;onDelete:(d:SaleDraft)=>void;onClose:()=>void;
+}) {
+  const [tab,setTab]=useState(filter);const [deleting,setDeleting]=useState<string|null>(null);
+  const visible=drafts.filter(d=>d.status===tab);
+  return <PosDialog title="Ventas guardadas" onClose={onClose} busy={busy} wide><div className="quick-draft-tabs">
+    <button type="button" className="ops-button" aria-pressed={tab==='pending'} onClick={()=>setTab('pending')}>Pendientes</button>
+    <button type="button" className="ops-button" aria-pressed={tab==='draft'} onClick={()=>setTab('draft')}>Borradores</button></div>
+    {error&&<p className="ops-error" role="alert">{error}</p>}
+    {visible.length?<ul className="quick-drafts">{visible.map(d=><li key={d.id}><div><strong>{d.payload.client?(d.payload.client.name??d.payload.client.phone??'Cliente registrado'):'Venta ocasional'}</strong>
+      <small>{d.payload.lines.reduce((n,l)=>n+l.quantity,0)} artículos · {formatSaleDate(d.updated_at)}</small>
+      <span>{formatMoney(d.payload.lines.reduce((sum,l)=>sum+Math.round(Number(l.amount||0)*100)*l.quantity,0)/100)} estimado</span></div>
+      <div className="ops-actions"><button type="button" className="ops-button" disabled={busy} onClick={()=>onRestore(d)}>Recuperar venta</button>
+        {deleting===d.id?<><button type="button" className="ops-button ops-danger" disabled={busy} onClick={()=>onDelete(d)}>Confirmar eliminación</button>
+          <button type="button" className="ops-button" disabled={busy} onClick={()=>setDeleting(null)}>Conservar</button></>
+          :<button type="button" className="ops-button" disabled={busy} onClick={()=>setDeleting(d.id)}>Eliminar borrador</button>}</div>
+    </li>)}</ul>:<p className="quick-empty">{tab==='pending'?'No tienes ventas pendientes.':'No tienes borradores guardados.'}</p>}
+    <p className="quick-muted">Estas ventas todavía no generan ingresos ni comisiones.</p>
+  </PosDialog>;
+}
+
+export function IncludedList({ item,line }: {item:PosItem;line:CartLine}) {
+  const included=includedComponents(item,line.choices);
+  return included.length?<ul className="quick-cart-included">{included.map(i=><li key={i.key}>{i.label}<span>Incluido</span></li>)}</ul>:null;
+}

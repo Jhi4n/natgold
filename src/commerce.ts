@@ -2,7 +2,9 @@ import { supabase } from './content';
 import type { Barber, Channel, DateRange, Payment, Sale, Service } from './operations';
 
 export type CatalogService = Service & { price: number | null; active: boolean; duration_minutes: number;
-  item_kind?: 'service' | 'product'; product_commission_percent?: number | null };
+  item_kind?: 'service' | 'product'; product_commission_percent?: number | null;
+  pos_category?:'combos'|'cuts'|'beard'|'treatments'|'extras'|'drinks'|'snacks'|'other';price_mode?:'fixed'|'manual'|'from';
+  reference_price?:number|null;minimum_price?:number|null;pos_featured?:boolean;pos_note?:string|null };
 export type CatalogBarber = Barber & { photo_url: string | null; service_prices: Record<number, number> };
 export type ServiceDraft = Omit<CatalogService, 'id'> & { id: number | null };
 export type BarberDraft = Omit<CatalogBarber, 'created_at'>;
@@ -10,11 +12,14 @@ export type OrderChannel = Channel | 'tiktok' | 'regular';
 export type SaleLine = Sale & {
   order_id: string | null; line_number: number | null; list_price: number | null; discount_amount: number | null;
   item_kind?: 'service' | 'product';
+  combo_details?: {included:{key:string;label:string;catalog_id?:number|null}[];choices:Record<string,string>}|null;
+  item_note?:string|null; as_extra?:boolean;
 };
 export type SaleOrder = {
   id: string; client_id: string | null; client_name: string | null; payment_method: Payment;
   channel: OrderChannel; created_at: string; voided_at: string | null; void_reason: string | null;
   amount: number; subtotal: number; discount: number; commission_amount: number | null; lines: SaleLine[]; tip?: number | null; time_recorded?: boolean;
+  cash_received?:number|null;cash_change?:number|null;payment_reference?:string|null;checkout_note?:string|null;
 };
 type CheckoutLine = { service_id: number; barber_id: string; amount: number; promotion_id: string | null };
 export type Checkout = {
@@ -48,10 +53,12 @@ export const savePaymentMethods = (methods: Payment[]) =>
   request<Payment[]>('save_mvp_payment_methods', { p_methods: methods });
 
 export function saveService(service: ServiceDraft) {
-  return request<CatalogService>('save_mvp_catalog_item', {
+  return request<CatalogService>('save_pos_catalog_item', {
     p_id: service.id, p_slug: service.slug, p_name: service.name, p_duration: service.duration_minutes,
     p_active: service.active, p_price: service.price, p_kind: service.item_kind ?? 'service',
     p_product_commission: service.product_commission_percent ?? 0,
+    p_category:service.pos_category??(service.item_kind==='product'?'other':'cuts'),p_mode:service.price_mode??(service.price==null?'manual':'fixed'),
+    p_reference:service.reference_price??null,p_minimum:service.minimum_price??null,p_featured:service.pos_featured??false,p_note:service.pos_note??null,
   });
 }
 

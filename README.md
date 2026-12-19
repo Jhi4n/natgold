@@ -43,13 +43,13 @@ Valida los datos estructurados y envía el sitemap en Search Console tras public
 
 ## Panel administrativo
 
-La etapa actual se configura con [ADMINISTRACION.md](ADMINISTRACION.md): un panel operativo para el **Administrador** del local y el **Superadministrador** desarrollador. Incluye Inicio diario sin gráficos, clientes, servicios/productos, análisis de ventas del día, propinas, equipo, comisiones automáticas y registro de pagos. Semana y Mes están bloqueados en Ventas para el paquete del administrador. El panel básico fue retirado de la navegación; sus datos se conservan. Aplica `panel-administracion.sql` después de `panel-equipo.sql` y finalmente [panel-ventas.sql](panel-ventas.sql).
+La etapa actual se configura con [ADMINISTRACION.md](ADMINISTRACION.md): un panel operativo para el **Administrador** del local y el **Superadministrador** desarrollador. Incluye Inicio diario sin gráficos, clientes, [Caja rápida](CAJA-RAPIDA.md) con catálogo, combos, productos y cambio, análisis de ventas del día, propinas, equipo, comisiones automáticas y registro de pagos. Semana y Mes están bloqueados en Ventas para el paquete del administrador. El panel básico fue retirado de la navegación; sus datos se conservan. Aplica `panel-administracion.sql` después de `panel-equipo.sql`, luego [panel-ventas.sql](panel-ventas.sql) y por último [panel-caja-rapida.sql](panel-caja-rapida.sql).
 
 ### Instalación y acceso
 
 1. En un Supabase nuevo, abre **SQL Editor** y ejecuta `content.sql`, `visit.sql`, `reception.sql`, `mvp.sql`, `fidelidad.sql` y `cliente-oro.sql`, en ese orden. Si ya utilizas el panel anterior, empieza en el siguiente paso.
 2. Aplica [panel-operaciones.sql](panel-operaciones.sql), [panel-configuracion.sql](panel-configuracion.sql), [panel-fidelidad.sql](panel-fidelidad.sql), [panel-campanas.sql](panel-campanas.sql) y [panel-reportes.sql](panel-reportes.sql), en ese orden. Las ventas anteriores conservan sus importes y comisiones y aparecen como ventas de un servicio. Las fichas del primer registro de recepción quedan en su archivo histórico.
-3. Aplica `panel-basico.sql`, `panel-oro-canales.sql`, [panel-equipo.sql](panel-equipo.sql), [panel-administracion.sql](panel-administracion.sql) y [panel-ventas.sql](panel-ventas.sql), en ese orden. La administración migra el antiguo propietario básico al rol Administrador y Ventas limita sus consultas a un día. Crea la primera cuenta de desarrollador en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
+3. Aplica `panel-basico.sql`, `panel-oro-canales.sql`, [panel-equipo.sql](panel-equipo.sql), [panel-administracion.sql](panel-administracion.sql), [panel-ventas.sql](panel-ventas.sql) y [panel-caja-rapida.sql](panel-caja-rapida.sql), en ese orden. Si se necesitan las filas del Excel, ejecuta su importador antes de Caja rápida. La administración migra el antiguo propietario básico al rol Administrador y Ventas limita sus consultas a un día. Crea la primera cuenta de desarrollador en **Authentication → Users** y autorízala por UID en `public.campaign_owners`. Los accesos existentes en `public.reception_staff` siguen vigentes.
 4. Copia [.env.example](.env.example) a `.env.local` y completa los valores. En Vercel usa las mismas variables con la clave **pública**. Ejecuta `npm install` y `npm run dev` para probar `/?panel=1`. Publica el código después de aplicar las migraciones.
 5. Completa los precios reales y activa los pagos disponibles en **Configuración → Catálogo y pagos**. Agrega o actualiza a los barberos con su comisión y, si aplica, sus precios particulares. El catálogo operativo se instala con los nombres de servicios existentes. El administrador fija sus precios antes de que recepción los pueda cobrar.
 6. Revisa los datos públicos del local en **Configuración → Negocio**. Completa en **Fidelización** el enlace de reseñas, los beneficios y las reglas de sellos cuando estén aprobadas.
@@ -83,13 +83,13 @@ values ('UID_DE_RECEPCION') on conflict do nothing;
 | Barbero | Servicios, comisiones y liquidaciones de la ficha vinculada a su cuenta. |
 | Recepcionista | Registro de servicios con barbero, clientes, Cliente de Oro y resumen de sus propios cobros. |
 
-Recepción usa **Registrar servicio** para asignar al barbero y generar la comisión automáticamente. El antiguo registro rápido no aparece en el panel. En el panel del barbero, las comisiones se agrupan por fecha del servicio y las liquidaciones por fecha de pago, en hora de Guayaquil. El resumen de recepción muestra sus propios cobros; el Inicio general queda reservado a administrador y superadministrador.
+Recepción usa **Caja rápida** para asignar al barbero y generar la comisión automáticamente. El antiguo registro básico no aparece en el panel. En el panel del barbero, las comisiones se agrupan por fecha del servicio y las liquidaciones por fecha de pago, en hora de Guayaquil. El resumen de recepción muestra sus propios cobros; el Inicio general queda reservado a administrador y superadministrador.
 
 Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en la instancia de destino. `npm test` verifica los permisos y el aislamiento de datos en PostgreSQL local. `npm run test:ui` usa respuestas simuladas para probar los flujos de navegador.
 
 ### Operación diaria
 
-- **Registrar servicio** guarda una venta ocasional o identificada, con uno o más servicios, barbero y promoción por línea, método de pago y origen. Recepción cobra el precio configurado o la promoción vigente. El administrador puede ajustar el precio. El canal de adquisición de la ficha y el canal de llegada para una venta se registran por separado.
+- **Caja rápida** guarda una venta ocasional o identificada con servicios/productos, elecciones de combos, cantidades, profesional, precio y promoción por línea, método de pago, efectivo recibido, cambio y origen. Permite conservar borradores privados. Recepción respeta tarifas fijas y mínimos, y puede indicar el importe en artículos configurados como variables. El administrador puede ajustar precios. El canal de adquisición de la ficha y el canal de llegada para una venta se registran por separado.
 - **Ventas** permite buscar por cliente, celular o servicio, y filtrar por fecha, barbero, servicio y pago. El administrador puede exportar el resultado a CSV y anular una venta indicando el motivo. La anulación conserva el registro y ajusta los indicadores, visitas y comisiones pendientes.
 - **Clientes** muestra consentimiento, fecha de alta, canal de adquisición, visitas, gasto, frecuencia y barberos que atendieron al cliente. La ficha requiere nombre o celular. La normalización y el índice único del celular ayudan a prevenir duplicados.
 - **Barberos** permite controlar el estado activo, precios por servicio, fotografía, porcentaje fijo y actividad por período. **Comisiones** conserva la tasa de cada servicio, muestra importes generados, pagados y pendientes y registra liquidaciones manuales. Una comisión ya liquidada queda vinculada a su pago aunque se anule la venta.
@@ -115,6 +115,7 @@ Prueba el primer acceso, el correo de recuperación y un cobro con cada rol en l
 | `panel-campanas.sql` | Un cliente por ciclo, cierre, archivo, reinicio e historial de Cliente de Oro. |
 | `panel-reportes.sql` | Tendencias comerciales, períodos comparables, atribución web y eventos de interacción. |
 | `panel-ventas.sql` | Análisis comercial diario, bloqueo de períodos extendidos, productos, propinas y comisiones por producto. Se aplica después de `panel-administracion.sql`. |
+| `panel-caja-rapida.sql` | Catálogo del PDF, modos de precio, combos y elecciones incluidas, cobro con cambio, búsqueda de confirmación y borradores privados. Se aplica al final. |
 
 La interfaz usa módulos React y la base es PostgreSQL en Supabase. Supabase Auth identifica a los usuarios y las funciones y políticas verifican sus permisos. Recepción puede consultar su registro de ventas y las fichas necesarias para atender a clientes. El administrador tiene acceso a reportes, comisiones, exportación, configuración y anulaciones. Los códigos y tokens de tarjeta se almacenan como hashes. El registro de varias líneas usa una transacción y un identificador de reintento. Cada comisión puede pertenecer a una sola liquidación.
 
@@ -146,7 +147,7 @@ El panel muestra las vistas de la tarjeta, los clics en Cómo llegar y WhatsApp,
 
 ## Fichas de recepción anteriores
 
-Las métricas del registro anterior se consultan desde **Configuración → Negocio → Fichas de recepción anteriores** con una cuenta habilitada como administrador y recepción. El nuevo registro operativo se realiza en **Registrar servicio**.
+Las métricas del registro anterior se consultan desde **Configuración → Negocio → Fichas de recepción anteriores** con una cuenta habilitada como administrador y recepción. El registro operativo actual se realiza en **Caja rápida**.
 
 ## Roadmap interno
 
