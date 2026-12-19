@@ -34,7 +34,11 @@ Los accesos frecuentes usan las ventas del día y los destacados del catálogo c
 - Efectivo exige recibido suficiente y calcula cambio. Transferencia/tarjeta permiten referencia opcional y no simulan confirmación bancaria.
 - El registro usa una sola transacción sobre las órdenes y líneas existentes. Una falla revierte la operación completa.
 
-Después del cobro se confirma el importe y cambio, y se actualiza el historial reciente. El detalle conserva las elecciones incluidas, notas, referencia y efectivo recibido. Las anulaciones siguen usando los permisos y motivos existentes.
+Después de confirmar el cobro, el panel derecho muestra un recibo con el total pagado (incluida la propina), forma de pago y, en efectivo, recibido y **cambio a entregar** destacado. El catálogo mantiene su posición. El recibo permanece visible hasta iniciar **Nueva venta / F1** o agregar otro artículo; abrir y cancelar la configuración de un artículo lo conserva. **Ver detalle** abre la venta registrada. El historial reciente se actualiza y mantiene los cobros anteriores.
+
+En celular se muestra el recibo al confirmar y el acceso inferior cambia a **Ver recibo de la venta** con el importe cobrado. Los cobros recuperados tras perder su confirmación muestran el mismo recibo. El detalle conserva las elecciones incluidas, notas, referencia y efectivo recibido. Las anulaciones siguen usando los permisos y motivos existentes. Este ajuste no requiere una migración SQL adicional.
+
+Si se anula esa venta desde **Ver detalle**, el recibo cambia a **Venta anulada** y deja de indicar cambio a entregar; conserva el importe original para su consulta.
 
 ## Combos y extras
 
@@ -64,7 +68,7 @@ En escritorio se mantienen catálogo y carrito en columnas, con navegación late
 
 ## Archivos y comprobaciones
 
-- `src/QuickSalePage.tsx`, `QuickSaleCart.tsx`, `QuickSaleDialogs.tsx` y `quick-sale.css`: flujo y presentación.
+- `src/QuickSalePage.tsx`, `QuickSaleCart.tsx`, `QuickSaleReceipt.tsx`, `QuickSaleDialogs.tsx` y `quick-sale.css`: flujo y presentación.
 - `src/quickSaleApi.ts` y `quickSaleModel.ts`: acceso a datos, categorías y cálculos monetarios en centavos.
 - `src/ServiceDesk.tsx`: controles de cliente reutilizados; `ContentPanel.tsx`: navegación; `AdminSettings.tsx` y `commerce.ts`: configuración; `SaleDetailDrawer.tsx`: detalles del cobro.
 - `panel-caja-rapida.sql`: catálogo, validaciones, registro transaccional y borradores privados.

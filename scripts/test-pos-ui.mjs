@@ -45,7 +45,7 @@ async function add(page,name,amount,{drink,finish}={}){
     await dialog.getByRole('button',{name:'Agregar a la venta',exact:true}).click();}
 }
 async function search(page,name){await page.getByLabel('Buscar servicio o producto',{exact:true}).fill(name);}
-async function pay(page,received){await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill(String(received));await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByText('Venta registrada correctamente',{exact:true}).waitFor();}
+async function pay(page,received){await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill(String(received));await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByText('Venta cobrada',{exact:true}).waitFor();}
 async function orderCount(){return sequential(async()=>{await db.exec('reset role');return Number(await value('select count(*) as value from public.mvp_orders'));});}
 try{
   await db.exec(`create role anon;create role authenticated;create schema auth;
@@ -68,7 +68,7 @@ try{
   {
     const{page,context,errors}=await prepare(1,desktop);await page.getByRole('button',{name:'Darling',exact:true}).click();
     await add(page,'Corte Plus',5,{drink:'Agua'});check(await page.locator('.quick-total').textContent(),'Total a cobrar$5,00');
-    await pay(page,10);check(await page.getByText('Cambio entregado: $5,00',{exact:true}).count(),1);check(await orderCount(),1);
+    await pay(page,10);check(await page.locator('.quick-receipt-change strong').textContent(),'$5,00');check(await orderCount(),1);
     check(errors,[]);await context.close();
   }
   {
@@ -107,7 +107,7 @@ try{
   {
     const{page,context,errors}=await prepare(2,desktop);await page.getByRole('button',{name:'Darling',exact:true}).click();
     await page.keyboard.press('F3');await page.keyboard.type('decoloracion');await add(page,'mechas o rayitos',45);await pay(page,50);
-    check(await page.getByText('Cambio entregado: $5,00',{exact:true}).count(),1);check(errors,[]);await context.close();
+    check(await page.locator('.quick-receipt-change strong').textContent(),'$5,00');check(errors,[]);await context.close();
   }
   {
     const{page,context,errors}=await prepare(1,desktop);await page.getByRole('button',{name:'Darling',exact:true}).click();
@@ -125,7 +125,7 @@ try{
     check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).isDisabled(),true,'Unconfirmed checkout stays immutable');
     page.on('dialog',dialog=>dialog.accept());await page.reload();await page.getByRole('button',{name:/Reintentar registro/}).waitFor();
     check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),'1','An unconfirmed checkout survives a page reload');
-    await page.getByRole('button',{name:/Reintentar registro/}).click();await page.getByText('Venta registrada correctamente',{exact:true}).waitFor();
+    await page.getByRole('button',{name:/Reintentar registro/}).click();await page.getByText('Venta cobrada',{exact:true}).waitFor();
     const attempts=calls.filter(c=>c.name==='record_pos_checkout');check(attempts[0].body,attempts[1].body);check(await orderCount(),before+1,'Retry does not charge twice');
     check(errors,[]);await context.close();
   }
@@ -133,7 +133,7 @@ try{
     const{page,context,errors,calls}=await prepare(2,desktop,{loseReply:true});await search(page,'cafe');await add(page,'Café');const before=await orderCount();
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();await page.getByRole('button',{name:'Consultar confirmación',exact:true}).click();
-    await page.getByText('Venta registrada correctamente',{exact:true}).waitFor();
+    await page.getByText('Venta cobrada',{exact:true}).waitFor();
     check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(await orderCount(),before+1);check(errors,[]);await context.close();
   }
   {
@@ -173,6 +173,61 @@ try{
     await pay(page,10);const body=calls.find(c=>c.name==='record_pos_checkout').body;
     check(body.p_lines.length,1,'Only the confirmed combo is charged');
     check(Number(await sequential(async()=>{await db.exec('reset role');return value('select sum(commission_amount) as value from public.mvp_sales where order_id=$1',[body.p_id]);})),3.2,'The replacement earns one commission for Aaron');
+    check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors,calls}=await prepare(2,{width:1366,height:768});await page.getByRole('button',{name:'Darling',exact:true}).click();
+    await add(page,'Classic Men',7);await search(page,'monster');await add(page,'Energizante Monster');await search(page,'cafe');await add(page,'Café');await search(page,'');
+    const catalogTop=await page.locator('.quick-customer').evaluate(e=>e.getBoundingClientRect().top+scrollY);const before=await orderCount();
+    await pay(page,20);const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});await receipt.waitFor();
+    check(await page.locator('.quick-cart').getByRole('region',{name:'Venta cobrada',exact:true}).count(),1,'The receipt replaces the checkout in the right panel');
+    check(await receipt.locator('.quick-receipt-total dd').textContent(),'$10,75');
+    check(await receipt.locator('.quick-receipt-totals').getByText('$20,00',{exact:true}).count(),1);
+    check(await receipt.locator('.quick-receipt-change strong').textContent(),'$9,25','Keep the server-confirmed change prominent');
+    check(await page.locator('.quick-customer').evaluate(e=>e.getBoundingClientRect().top+scrollY),catalogTop,'A confirmation does not move the catalog');
+    check(await page.getByRole('button',{name:/^Cobrar y registrar/}).count(),0,'A paid receipt has no charge button');
+    await page.clock.install();await page.clock.fastForward(8000);check(await receipt.count(),1,'The receipt does not disappear on a timer');
+    await page.keyboard.press('F9');check(calls.filter(c=>c.name==='record_pos_checkout').length,1,'F9 cannot charge a paid receipt again');
+    await receipt.getByRole('button',{name:'Ver detalle',exact:true}).click();await page.getByRole('dialog',{name:'Detalle de venta',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();check(await receipt.count(),1,'Closing detail preserves the receipt');
+    await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Classic Men/}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();check(await receipt.count(),1,'Canceling a configured item preserves the receipt');
+    await page.screenshot({path:'.test-artifacts/quick-sale-receipt-desktop.png',fullPage:false});
+    await receipt.getByRole('button',{name:/^Nueva venta/}).click();check(await receipt.count(),0,'New sale dismisses the receipt');
+    check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),'','Cash does not carry over to the next sale');
+    check(await orderCount(),before+1,'Starting a new sale does not create another order');
+    await search(page,'cafe');await add(page,'Café');await pay(page,1);await search(page,'capuchino');await add(page,'Capuchino');
+    check(await receipt.count(),0,'Adding a fixed-price item starts the next cart');
+    check(await page.locator('.quick-cart-lines > li').count(),1);check(await page.locator('.quick-total').textContent(),'Total a cobrar$2,00');
+    check(await orderCount(),before+2,'Adding the next item does not create a third order');
+    check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors,calls}=await prepare(2,mobile);await search(page,'cafe');await add(page,'Café');await page.locator('.quick-mobile-total').click();
+    await page.getByRole('group',{name:'Método de pago',exact:true}).getByRole('button',{name:'Tarjeta',exact:true}).click();
+    await page.getByLabel('Propina (USD)',{exact:true}).fill('1');await page.getByLabel('Referencia de pago (opcional)',{exact:true}).fill('PRUEBA-123');
+    await page.getByRole('button',{name:/^Cobrar y registrar/}).click();const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});await receipt.waitFor();
+    check(await receipt.isVisible(),true,'Mobile shows the confirmed receipt instead of hiding the cleared cart');
+    check(await receipt.locator('.quick-receipt-total dd').textContent(),'$1,75','The paid total includes the tip');
+    check(await receipt.getByText('Tarjeta',{exact:true}).count(),1);check(await receipt.getByText('Referencia: PRUEBA-123',{exact:true}).count(),1);
+    check(await receipt.locator('.quick-receipt-change').count(),0,'Card receipts do not show cash change');
+    check(await page.locator('.quick-mobile-total').textContent(),'Ver recibo de la venta$1,75','Mobile access shows the paid amount');
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await receipt.scrollIntoViewIfNeeded();await page.screenshot({path:'.test-artifacts/quick-sale-receipt-mobile.png',fullPage:false});
+    await page.waitForFunction(()=>{const button=document.querySelector('.quick-receipt-actions .admin-primary');return button&&!button.disabled;});
+    await page.keyboard.press('F1');check(await receipt.count(),0,'F1 starts a new sale from the receipt');await page.locator('.quick-mobile-total').click();
+    check(await page.getByLabel('Propina (USD)',{exact:true}).inputValue(),'');check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),'');
+    check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors}=await prepare(1,desktop);await search(page,'cafe');await add(page,'Café');await pay(page,1);
+    await page.getByRole('region',{name:'Venta cobrada',exact:true}).getByRole('button',{name:'Ver detalle',exact:true}).click();
+    const drawer=page.getByRole('dialog',{name:'Detalle de venta',exact:true});await drawer.getByRole('button',{name:'Anular venta',exact:true}).click();
+    await drawer.getByLabel('Motivo de anulación',{exact:true}).fill('Error de prueba');await drawer.getByRole('button',{name:'Confirmar anulación',exact:true}).click();
+    await drawer.getByText('Venta anulada. Los indicadores y las comisiones se han actualizado.',{exact:true}).waitFor();
+    await drawer.getByRole('button',{name:'Cerrar detalle',exact:true}).click();const receipt=page.getByRole('region',{name:'Venta anulada',exact:true});await receipt.waitFor();
+    check(await receipt.locator('.quick-receipt-change').count(),0,'A voided receipt no longer asks staff to give change');
+    check(await receipt.getByText('Importe original',{exact:true}).count(),1);check(await receipt.getByRole('button',{name:/^Nueva venta/}).count(),1);
     check(errors,[]);await context.close();
   }
   console.log(`POS UI: ${checks} checks passed with real PostgreSQL RPCs.`);

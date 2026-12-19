@@ -203,7 +203,7 @@ try {
     await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();
     await page.getByRole('button',{name:/^Reintentar registro/}).click();
-    await page.getByText('Venta registrada correctamente', { exact:true }).waitFor();
+    await page.getByText('Venta cobrada', { exact:true }).waitFor();
     const records=calls.filter(call=>call.name==='record_pos_checkout');
     check(records.length,2); check(records[0].body,records[1].body,'Checkout retry preserves its ID and service lines');
     check(records[0].body.p_lines[0].barber_id,'barber-1','Every new service has a responsible barber');
@@ -487,7 +487,9 @@ try {
     check(await page.locator('.desk-total').textContent(),'Total a cobrar$4,00','Checkout separates product value and tip');
     check(await page.locator('.quick-cart').getByText('$0,30',{exact:true}).count(),1,'Product commission estimate uses its catalog percentage');
     await page.getByRole('button',{name:'Exacto',exact:true}).click();await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
-    await page.getByText('$3,00 en ventas + $1,00 de propina',{exact:false}).waitFor();
+    const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});await receipt.waitFor();
+    check(await receipt.locator('.quick-receipt-total dd').textContent(),'$4,00','Receipt includes the paid tip in the total');
+    check(await receipt.locator('.quick-receipt-totals > div').filter({hasText:'Propina'}).locator('dd').textContent(),'$1,00','Receipt shows the tip separately');
     const body=calls.find(c=>c.name==='record_pos_checkout').body;
     check([body.p_lines[0].service_id,body.p_lines[0].amount,body.p_tip],[2,3,1],'Tip travels independently from product revenue');
     check(errors,[]);await context.close();

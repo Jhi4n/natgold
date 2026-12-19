@@ -5,8 +5,8 @@ import { voidSaleOrder } from './commerce';
 import type { SaleOrder } from './commerce';
 import { channels, formatMoney, formatSaleDate, operationError, payments } from './operations';
 
-export function SaleDetailDrawer({ order, canVoid, onClose, onChanged }: {
-  order: SaleOrder; canVoid: boolean; onClose: () => void; onChanged: () => void;
+export function SaleDetailDrawer({ order, canVoid, onClose, onChanged,onUpdated }: {
+  order: SaleOrder; canVoid: boolean; onClose: () => void; onChanged: () => void;onUpdated?:(order:SaleOrder)=>void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const saving = useRef(false);
@@ -27,7 +27,7 @@ export function SaleDetailDrawer({ order, canVoid, onClose, onChanged }: {
     const reason = String(new FormData(event.currentTarget).get('reason')).trim();
     saving.current = true; setBusy(true); setError('');
     try {
-      setDetail(await voidSaleOrder(detail.id,reason)); setVoiding(false);
+      const updated=await voidSaleOrder(detail.id,reason);setDetail(updated);onUpdated?.(updated);setVoiding(false);
       setMessage('Venta anulada. Los indicadores y las comisiones se han actualizado.'); onChanged();
     } catch (e) { setError(operationError(e,'No se pudo anular la venta. Revisa el motivo y el estado de la operación.','panel-ventas.sql')); }
     finally { saving.current = false; setBusy(false); }
