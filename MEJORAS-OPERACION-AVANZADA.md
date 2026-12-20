@@ -94,7 +94,7 @@ El editor de composición permite vincular componentes a artículos simples del 
 
 ## Verificación
 
-Se comprobaron 790 casos locales: panel SQL 298, importación histórica 41, POS SQL 82, sugerencias 21, validación 31, operación avanzada SQL 59, interfaz general 109, interfaz POS 112 e interfaz avanzada 37. Las pruebas avanzadas de navegador usan RPC de PostgreSQL real aislado y una cuenta Administrador; la suite SQL también verifica superadministrador, recepción, barbero y anónimo.
+Se comprobaron 799 casos locales: panel SQL 298, importación histórica 41, POS SQL 82, sugerencias 21, validación 31, operación avanzada SQL 59, interfaz general 109, interfaz POS 112 e interfaz avanzada 46. Las pruebas avanzadas de navegador usan RPC de PostgreSQL real aislado y una cuenta Administrador; la suite SQL también verifica superadministrador, recepción, barbero y anónimo. La interfaz incluye cancelar el carrito con confirmación, conservarlo al rechazar la cancelación y limpiar propinas y efectivo incluso sin artículos; un cobro incierto sigue requiriendo resolución.
 
 Los escenarios nuevos incluyen reparto entre empleados, conservación de cliente al cancelar F2, recuperación de efectivo y propinas tras recargar, pérdida de sesión del navegador, toma de una venta desde otra pestaña, pérdida de respuestas, cancelación de identificadores ausentes, impresión, pagos parciales, anulación con dinero entregado, páginas posteriores, consolidación y edición de combos. TypeScript y la compilación de producción con 15 páginas públicas y 404 pasaron. Los artefactos de prueba se generan dentro de `.test-artifacts/`.
 

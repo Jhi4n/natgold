@@ -68,6 +68,26 @@ try{
   const desktop={width:1680,height:1050},mobile={width:390,height:844};
   let customerId;
   {
+    const{page,context,errors}=await prepare(2,mobile);const before=await orderCount();await page.getByRole('button',{name:'Aaron',exact:true}).click();
+    await search(page,'Monster');await add(page,'Energizante Monster');await page.locator('.quick-mobile-total').click();
+    await page.getByLabel('Propina (USD)',{exact:true}).fill('3');await page.getByRole('button',{name:'Asignar a empleado',exact:true}).click();
+    await page.getByLabel('Empleado 1',{exact:true}).selectOption({label:'Aaron'});await page.getByRole('button',{name:'Asignar a empleado',exact:true}).click();
+    await page.getByLabel('Empleado 2',{exact:true}).selectOption({label:'Darling'});await page.getByLabel('Propina 2 (USD)',{exact:true}).fill('2');
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('6');await page.locator('.quick-note summary').click();await page.getByLabel('Observación de la venta',{exact:true}).fill('Venta por revisar');
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click();const confirmation=page.getByRole('dialog',{name:'Cancelar venta',exact:true});
+    await confirmation.getByRole('button',{name:'Seguir editando',exact:true}).click();
+    check([await page.locator('.quick-cart-lines > li').count(),await page.getByLabel('Propina (USD)',{exact:true}).inputValue(),await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue()],[1,'3','6'],'Declining cancellation preserves the complete cart');
+    await page.getByRole('button',{name:'Quitar Energizante Monster',exact:true}).click();await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await confirmation.getByRole('button',{name:'Sí, cancelar venta',exact:true}).click();
+    await page.locator('.quick-mobile-total').click();
+    const summary=page.getByRole('complementary',{name:'Cobro de la venta',exact:true});
+    check([await page.getByLabel('Propina (USD)',{exact:true}).inputValue(),await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),await page.getByLabel('Observación de la venta',{exact:true}).inputValue()],['','',''],'Cancellation clears tip, received cash and note even without items');
+    check(await page.getByRole('button',{name:'Sin barbero',exact:true}).getAttribute('aria-pressed'),'true');
+    check(await summary.locator('.quick-total strong').last().textContent(),'$0,00');check(await summary.locator('#quick-checkout-issues').count(),0,'The old invalid tip distribution is cleared');
+    await page.reload();await page.getByRole('group',{name:'Catálogo de caja',exact:true}).waitFor();check(await page.getByLabel('Propina (USD)',{exact:true}).inputValue(),'','The cancelled sale is not restored after reload');
+    check(await orderCount(),before,'Cancelling an uncharged cart never creates a sale');check(errors,[]);await context.close();
+  }
+  {
     const{page,context,errors,calls}=await prepare(2,desktop);await page.getByRole('button',{name:'Darling',exact:true}).click();
     await add(page,'Classic Men',6);await page.getByRole('button',{name:'Aaron',exact:true}).click();await search(page,'lavado');await add(page,'Lavado capilar',6);
     await page.getByRole('button',{name:'Aplicar al carrito existente',exact:true}).click();await page.getByRole('button',{name:'Conservar asignaciones',exact:true}).click();
@@ -155,7 +175,9 @@ try{
   {
     const{page,context,errors,calls}=await prepare(2,desktop,{failBefore:'complete_sale'});const before=await orderCount();
     await search(page,'cafe');await add(page,'Café');await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');
-    await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByRole('button',{name:'Resolver intento no confirmado',exact:true}).click();
+    await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByRole('button',{name:'Resolver intento no confirmado',exact:true}).waitFor();
+    check(await page.getByRole('button',{name:'Cancelar',exact:true}).isDisabled(),true,'An uncertain charge cannot be discarded through the cart reset');
+    await page.getByRole('button',{name:'Resolver intento no confirmado',exact:true}).click();
     await page.getByRole('dialog',{name:'Resolver intento de cobro',exact:true}).getByRole('button',{name:'Comprobar y resolver intento',exact:true}).click();
     await page.getByRole('button',{name:/^Cobrar y registrar/}).waitFor();check(await orderCount(),before,'Cancelling an absent attempt never creates a sale');
     check(await page.locator('.quick-cart-lines > li').count(),1,'The cart remains available after resolving an absent request');

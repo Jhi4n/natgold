@@ -55,6 +55,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [customerDialog,setCustomerDialog]=useState(false);const [configured,setConfigured]=useState<{item:PosItem;line?:CartLine;replace?:string;extra?:boolean;choices?:Record<string,string>}|null>(null);
   const [choosingClient,setChoosingClient]=useState(false);const [reassigning,setReassigning]=useState(false);
   const [resolvingAttempt,setResolvingAttempt]=useState(false);
+  const [cancellingSale,setCancellingSale]=useState(false);
   const [includedWarning,setIncludedWarning]=useState<PosItem|null>(null);
   const [drafts,setDrafts]=useState<SaleDraft[]>([]);const [draftError,setDraftError]=useState('');const [draftFilter,setDraftFilter]=useState<'draft'|'pending'|null>(null);
   const [draftTotals,setDraftTotals]=useState<{pending?:number;draft?:number}>({});
@@ -68,6 +69,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const items=catalog?.services.filter(s=>s.active)??[];const barbers=catalog?.barbers.filter(b=>b.active)??[];
   const methods=catalog?.payment_methods??[];const totals=cartTotals(lines,items,barbers);
   const locked=busy||loading||!!catalogError||pending!==null||recovery.takenOver;
+  const canCancel=!busy&&!pending&&!recovery.takenOver;
   const issues=pending?[]:checkoutIssues({lines,items:catalog?.services??[],barbers:catalog?.barbers??[],owner,payment,methods,tip,received,
     ready:!!catalog?.pos_ready,loading,catalogError});
   const conflicts=issues.filter(issue=>issue.id.startsWith('included:')&&issue.lineId).map(issue=>issue.lineId!);
@@ -112,6 +114,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   function recoverSale(entry:RecoveredSale){if(pending)return;requestTransition(()=>{clearSale();recovery.recover(entry);const p=entry.payload;setLines(p.lines);setClient(p.client);setBarberId(p.barberId);setPayment(p.payment);setChannel(p.channel);setTip(p.tip);setReference(p.reference);setNote(p.note);setReceived(entry.received);setTipAllocations(p.tipAllocations??[]);setActiveDraft(entry.draft);setGold(entry.gold);setPending(entry.pending);setMessage('Venta recuperada. Revisa los datos antes de continuar.');});}
   function requestTransition(next:()=>void){if(lines.length||client||tip||note){setTransition(()=>next);}else next();}
   function startNewSale(){requestTransition(()=>{clearSale();requestAnimationFrame(()=>searchRef.current?.focus());});}
+  function cancelCurrentSale(){if(!canCancel||saving.current)return;clearSale();setBarberId(barbers.length===1?barbers[0].id:'');setQuery('');setCategory('frequent');setDismissedSuggestions('');setCancellingSale(false);setMessage('Venta cancelada. Puedes iniciar una nueva.');requestAnimationFrame(()=>searchRef.current?.focus());}
   function confirmSale(order:SaleOrder){clearSale();setReceipt(order);setMessage('');onChanged();}
   function patchLine(id:string,patch:Partial<CartLine>){if(locked)return;setLines(rows=>rows.map(l=>l.id===id?{...l,...patch}:l));setError('');}
   function selectBarber(id:string){if(locked)return;setBarberId(id);setError('');}
@@ -265,7 +268,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     </section></div>
     <aside className={`quick-cart quick-surface${cartOpen||receipt?' quick-cart-open':''}`} ref={cartRef} aria-label="Cobro de la venta">{receipt?<QuickSaleReceipt order={receipt} disabled={locked} onNewSale={startNewSale} onDetail={()=>setDetail(receipt)}/>:<QuickSaleCart lines={lines} items={items} barbers={barbers} owner={owner}
       clientName={client?(client.name??client.phone??'Cliente registrado'):'Venta ocasional'} methods={methods} payment={payment} setPayment={p=>{setPayment(p);setReference('');}} tip={tip} setTip={setTip} received={received} setReceived={setReceived}
-      reference={reference} setReference={setReference} note={note} setNote={setNote} busy={busy} locked={locked} retry={!!pending} canCheckout={canCheckout} error={error} conflicts={conflicts}
+      reference={reference} setReference={setReference} note={note} setNote={setNote} busy={busy} locked={locked} retry={!!pending} canCheckout={canCheckout} canCancel={canCancel} onCancel={()=>{if(canCancel)setCancellingSale(true);}} error={error} conflicts={conflicts}
       issues={issues} onIssue={resolveIssue} onBarber={selectLineBarber}
       tipDistribution={tipsRequired?<TipDistribution tip={tip} barbers={barbers} value={tipAllocations} onChange={setTipAllocations} disabled={locked}/>:undefined}
       onCancelAttempt={catalog?.checkout_api&&!recovery.takenOver?()=>setResolvingAttempt(true):undefined}
@@ -276,6 +279,11 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       {receipt?(receipt.voided_at?<X size={20}/>:<CheckCircle2 size={20}/>):<ShoppingCart size={20}/>}<span>{receipt?(receipt.voided_at?'Ver venta anulada':'Ver recibo de la venta'):`Ver cobro · ${totals.units} artículos`}</span>
       <strong>{formatMoney(receipt?(moneyCents(receipt.amount)+moneyCents(receipt.tip??0))/100:due/100)}</strong></button>
     {customerDialog&&<QuickCustomerDialog channel={channel} onClose={()=>setCustomerDialog(false)} onSaved={c=>{setClient(c);setGold(false);setCustomerDialog(false);onChanged();}}/>}
+    {cancellingSale&&<PosDialog title="Cancelar venta" onClose={()=>setCancellingSale(false)}>
+      <p>¿Estás seguro de cancelar esta venta? Se limpiarán los artículos, el cliente, la propina y los datos del cobro para empezar de nuevo.</p>
+      {activeDraft&&<p>El borrador guardado seguirá disponible.</p>}
+      <div className="ops-actions"><button type="button" className="ops-button" onClick={()=>setCancellingSale(false)}>Seguir editando</button><button type="button" className="ops-button ops-danger" disabled={!canCancel} onClick={cancelCurrentSale}>Sí, cancelar venta</button></div>
+    </PosDialog>}
     {resolvingAttempt&&pending&&<PosDialog title="Resolver intento de cobro" onClose={()=>{if(!busy)setResolvingAttempt(false);}}>
       <p>Primero se comprobará si la venta ya quedó registrada. Si existe, verás su recibo. Si no existe, se cancelará ese intento y podrás revisar el carrito.</p>
       <p>Esta acción no devuelve dinero al cliente. Comprueba el efectivo o la transferencia antes de preparar otro cobro.</p>

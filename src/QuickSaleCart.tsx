@@ -10,11 +10,11 @@ import type {ReactNode} from 'react';
 
 const icons={cash:Banknote,transfer:ArrowLeftRight,card:CreditCard,other:Wallet};
 export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,payment,setPayment,tip,setTip,received,setReceived,reference,setReference,note,setNote,
-  busy,locked,canCheckout,retry,error,issues,conflicts,tipDistribution,onIssue,onBarber,onEdit,onQuantity,onRemove,onMarkExtra,onSubmit,onCheck,onCancelAttempt,onDraft,onPending }: {
+  busy,locked,canCheckout,canCancel,retry,error,issues,conflicts,tipDistribution,onIssue,onBarber,onEdit,onQuantity,onRemove,onMarkExtra,onSubmit,onCancel,onCheck,onCancelAttempt,onDraft,onPending }: {
   lines:CartLine[];items:PosItem[];barbers:CatalogBarber[];owner:boolean;clientName:string;methods:Payment[];payment:Payment;setPayment:(p:Payment)=>void;
   tip:string;setTip:(s:string)=>void;received:string;setReceived:(s:string)=>void;reference:string;setReference:(s:string)=>void;note:string;setNote:(s:string)=>void;
-  busy:boolean;locked:boolean;canCheckout:boolean;retry:boolean;error:string;issues:CheckoutIssue[];conflicts:string[];onIssue:(issue:CheckoutIssue)=>void;onBarber:(l:CartLine,id:string)=>void;onEdit:(l:CartLine)=>void;onQuantity:(l:CartLine,n:number)=>void;onRemove:(l:CartLine)=>void;
-  onMarkExtra:(l:CartLine)=>void;onSubmit:()=>void;onCheck:()=>void;onDraft:()=>void;onPending:()=>void;
+  busy:boolean;locked:boolean;canCheckout:boolean;canCancel:boolean;retry:boolean;error:string;issues:CheckoutIssue[];conflicts:string[];onIssue:(issue:CheckoutIssue)=>void;onBarber:(l:CartLine,id:string)=>void;onEdit:(l:CartLine)=>void;onQuantity:(l:CartLine,n:number)=>void;onRemove:(l:CartLine)=>void;
+  onMarkExtra:(l:CartLine)=>void;onSubmit:()=>void;onCancel:()=>void;onCheck:()=>void;onDraft:()=>void;onPending:()=>void;
   tipDistribution?:ReactNode;onCancelAttempt?:()=>void;
 }) {
   const totals=cartTotals(lines,items,barbers);const tipCents=tip===''?0:validAmount(tip)?moneyCents(Number(tip)):0;
@@ -57,7 +57,8 @@ export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,pay
     {error&&<p className="ops-error" role="alert">{error}</p>}
     {error&&!retry&&<button type="button" className="ops-button" disabled={busy} onClick={()=>onIssue({id:'reload-after-error',message:error,action:'reload'})}>Actualizar catálogo</button>}
     {!retry&&!busy&&lines.length>0&&canCheckout&&!error&&<p className="quick-checkout-ready" role="status"><CheckCircle2 size={13} aria-hidden="true"/>Todo listo para cobrar</p>}
-    <button type="button" className="admin-primary quick-checkout" disabled={busy||!canCheckout} aria-describedby={!retry&&issues.length?'quick-checkout-issues':undefined} onClick={onSubmit}>{busy?'Registrando…':retry?'Reintentar registro':'Cobrar y registrar'}<kbd>F9</kbd></button>
+    <div className="quick-checkout-actions"><button type="button" className="admin-primary quick-checkout" disabled={busy||!canCheckout} aria-describedby={!retry&&issues.length?'quick-checkout-issues':undefined} onClick={onSubmit}>{busy?'Registrando…':retry?'Reintentar registro':'Cobrar y registrar'}<kbd>F9</kbd></button>
+      <button type="button" className="ops-button ops-danger" disabled={!canCancel} onClick={onCancel}>Cancelar</button></div>
     {retry&&<button type="button" className="ops-button" disabled={busy} onClick={onCheck}>Consultar confirmación</button>}
     {retry&&onCancelAttempt&&<button type="button" className="ops-button" disabled={busy} onClick={onCancelAttempt}>Resolver intento no confirmado</button>}
     <div className="quick-save-actions"><button type="button" className="ops-button" disabled={locked||!lines.length} onClick={onDraft}>Guardar borrador</button>

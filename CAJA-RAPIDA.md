@@ -28,6 +28,8 @@ Los accesos frecuentes usan las ventas del día y los destacados del catálogo c
 
 ## Venta y cobro
 
+El botón **Cancelar**, junto a **Cobrar y registrar**, pregunta si se desea cancelar la venta. Al confirmar limpia artículos, cliente, selección de barbero, propinas y reparto, efectivo recibido, referencia y observación, dejando la caja lista para empezar de nuevo. Funciona también cuando ya no quedan artículos. Un borrador guardado sigue disponible; un cobro pendiente de confirmación debe resolverse antes de reiniciar el carrito.
+
 - Se puede empezar por el cliente, el artículo o el barbero. El cliente es opcional y el nuevo cliente se crea en una ventana compacta conservando el carrito. El consentimiento comercial sigue sin seleccionarse automáticamente.
 - Un servicio o producto fijo se agrega con un clic. Los importes variables y las elecciones de combos se completan en una ventana compacta.
 - El carrito permite cantidades, eliminación, observaciones y edición de importe según permisos. Cada venta admite hasta 20 unidades, reutilizando el límite de la transacción existente.
