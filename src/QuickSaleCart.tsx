@@ -20,7 +20,7 @@ export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,pay
   const totals=cartTotals(lines,items,barbers);const tipCents=tip===''?0:validAmount(tip)?moneyCents(Number(tip)):0;
   const due=totals.revenue+tipCents;const cash=validAmount(received)?moneyCents(Number(received)):0;const difference=cash-due;
   const commonBarber=lines.length&&lines.every(line=>line.barberId===lines[0].barberId)?barbers.find(b=>b.id===lines[0].barberId):null;
-  return <div className="quick-cart-content"><div className="quick-section-head"><div><h2>Resumen de venta</h2><p>{clientName}{commonBarber&&` · ${commonBarber.name}`}</p></div><span className="quick-count">{totals.units} artículos</span></div>
+  return <div className="quick-cart-content"><div className="quick-section-head"><div><h2 id="quick-cart-title" tabIndex={-1}>Resumen de venta</h2><p>{clientName}{commonBarber&&` · ${commonBarber.name}`}</p></div><span className="quick-count">{totals.units} artículos</span></div>
     {!retry&&!busy&&issues.length>0&&<div className="quick-checkout-issues" id="quick-checkout-issues" tabIndex={-1} role="status" aria-live="polite" data-compact={issues.length===1&&issues[0].id==='received'?true:undefined}>
       <div><CircleAlert size={15} aria-hidden="true"/><strong>{issues[0].id==='loading'?'Preparando caja':issues.length===1?'Falta un dato para cobrar':`Revisa ${issues.length} datos antes de cobrar`}</strong></div>
       <ul>{issues.map(issue=><li key={issue.id}><span>{issue.message}</span>{issue.action&&<button type="button" disabled={locked&&issue.action!=='reload'} onClick={()=>onIssue(issue)}>{issue.actionLabel}</button>}</li>)}</ul></div>}
@@ -57,7 +57,7 @@ export function QuickSaleCart({ lines,items,barbers,owner,clientName,methods,pay
     {error&&<p className="ops-error" role="alert">{error}</p>}
     {error&&!retry&&<button type="button" className="ops-button" disabled={busy} onClick={()=>onIssue({id:'reload-after-error',message:error,action:'reload'})}>Actualizar catálogo</button>}
     {!retry&&!busy&&lines.length>0&&canCheckout&&!error&&<p className="quick-checkout-ready" role="status"><CheckCircle2 size={13} aria-hidden="true"/>Todo listo para cobrar</p>}
-    <div className="quick-checkout-actions"><button type="button" className="admin-primary quick-checkout" disabled={busy||!canCheckout} aria-describedby={!retry&&issues.length?'quick-checkout-issues':undefined} onClick={onSubmit}>{busy?'Registrando…':retry?'Reintentar registro':'Cobrar y registrar'}<kbd>F9</kbd></button>
+    <div className="quick-checkout-actions"><button id="quick-checkout" type="button" className="admin-primary quick-checkout" disabled={busy||!canCheckout} aria-describedby={!retry&&issues.length?'quick-checkout-issues':undefined} onClick={onSubmit}>{busy?'Registrando…':retry?'Reintentar registro':'Cobrar y registrar'}<kbd>F9</kbd></button>
       <button type="button" className="ops-button ops-danger" disabled={!canCancel} onClick={onCancel}>Cancelar</button></div>
     {retry&&<button type="button" className="ops-button" disabled={busy} onClick={onCheck}>Consultar confirmación</button>}
     {retry&&onCancelAttempt&&<button type="button" className="ops-button" disabled={busy} onClick={onCancelAttempt}>Resolver intento no confirmado</button>}

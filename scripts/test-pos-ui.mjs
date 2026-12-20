@@ -233,7 +233,7 @@ try{
   {
     const{page,context,errors,calls}=await prepare(2,{width:1366,height:768});await search(page,'lavado');await add(page,'Lavado capilar',6);
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('6');
-    check(await page.getByText('Selecciona un barbero para Lavado capilar.',{exact:true}).count(),1,'Explain the exact blocker for a wash paid with exact cash');
+    check(await page.locator('.quick-cart').getByText('Selecciona un barbero para Lavado capilar.',{exact:true}).count(),1,'Explain the exact blocker inside the sale summary');
     check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isDisabled(),true);
     check(calls.filter(c=>c.name==='record_pos_checkout').length,0,'Incomplete sales never reach checkout');
     await page.screenshot({path:'.test-artifacts/quick-sale-blocked.png',fullPage:false});
@@ -244,7 +244,7 @@ try{
     check(await page.getByText('Selecciona un barbero para Lavado capilar.',{exact:true}).count(),0);
     check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isEnabled(),true,'Completing the professional unlocks a valid sale');
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('5');
-    await page.getByText('Faltan $1,00 para cubrir el total de $6,00.',{exact:true}).waitFor();
+    await page.locator('.quick-cart').getByText('Faltan $1,00 para cubrir el total de $6,00.',{exact:true}).waitFor();
     check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isDisabled(),true);
     await pay(page,6);const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});
     check(await receipt.locator('.quick-receipt-change strong').textContent(),'$0,00');
@@ -277,7 +277,7 @@ try{
     await page.getByRole('alert').filter({hasText:'La tarifa cambió'}).waitFor();
     check(await orderCount(),before,'A rejected stale price does not create a sale');
     await page.getByRole('button',{name:'Actualizar catálogo',exact:true}).click();
-    await page.getByText('La tarifa autorizada de Café es $1,00. Revisa su precio.',{exact:true}).waitFor();
+    await page.locator('.quick-cart').getByText('La tarifa autorizada de Café es $1,00. Revisa su precio.',{exact:true}).waitFor();
     check(await page.getByRole('button',{name:/^Cobrar y registrar/}).isDisabled(),true);
     await page.getByRole('button',{name:'Revisar precio',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Café',exact:true});
     check(await dialog.getByLabel('Precio aplicado (USD)',{exact:true}).inputValue(),'1');

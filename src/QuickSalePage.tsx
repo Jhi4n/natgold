@@ -11,6 +11,7 @@ import { SaleDetailDrawer } from './SaleDetailDrawer';
 import { ConfigureItemDialog,DraftsDialog,PosDialog,QuickCustomerDialog } from './QuickSaleDialogs';
 import { QuickSaleCart } from './QuickSaleCart';
 import { QuickSaleReceipt } from './QuickSaleReceipt';
+import { QuickSaleGuide } from './QuickSaleGuide';
 import {TipDistribution} from './TipDistribution';
 import { posCategories,readPosCatalog,readPosDrafts,readPosRecent,recordPosSale,removePosDraft,savePosDraft,findPosOrder,cancelSaleAttempt } from './quickSaleApi';
 import type { CartLine,PosCatalog,PosCheckout,PosItem,SaleDraft,SaleDraftPayload,TipAllocation } from './quickSaleApi';
@@ -120,6 +121,8 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   function selectBarber(id:string){if(locked)return;setBarberId(id);setError('');}
   function chooseClient(){if(locked)return;setChoosingClient(true);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('dialog[aria-label="Elegir cliente"] input')?.focus());}
   function selectLineBarber(line:CartLine,id:string){if(locked)return;patchLine(line.id,{barberId:id});if(!barberId)setBarberId(id);}
+  function focusCart(selector:string){setCartOpen(true);requestAnimationFrame(()=>{const target=cartRef.current?.querySelector<HTMLElement>(selector);
+    (target??cartRef.current)?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});target?.focus({preventScroll:true});});}
   function resolveIssue(issue:CheckoutIssue){
     if(issue.action==='reload'){setAttempt(n=>n+1);return;}if(locked)return;
     const line=lines.find(l=>l.id===issue.lineId);const item=line&&items.find(i=>i.id===line.serviceId);
@@ -128,7 +131,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     if(issue.action==='quantity'&&line){patchLine(line.id,{quantity:1});return;}
     setCartOpen(true);requestAnimationFrame(()=>{
       const target=issue.action==='barber'?document.getElementById(`quick-barber-${issue.lineId}`)
-        :issue.action==='received'?document.getElementById('quick-cash-received'):issue.action==='tip'?document.getElementById('quick-tip')
+        :issue.action==='received'?document.getElementById('quick-cash-received'):issue.id==='tip-distribution'?cartRef.current?.querySelector<HTMLElement>('.quick-tip-distribution select:not(:disabled), .quick-tip-distribution button:not(:disabled)'):issue.action==='tip'?document.getElementById('quick-tip')
         :issue.action==='payment'?cartRef.current?.querySelector<HTMLElement>('.quick-payments button'):document.getElementById(`quick-line-${issue.lineId}`);
       target?.scrollIntoView({block:'nearest',behavior:'smooth'});target?.focus({preventScroll:true});
     });
@@ -219,7 +222,16 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     {recovery.error&&<p role="alert" className="ops-error">{recovery.error}</p>}
     {recovery.takenOver&&<p role="alert" className="ops-error">Esta venta se abrió en otra pestaña. Continúa allí para evitar sobrescribirla.</p>}
     {!pending&&recovery.otherSales.length>0&&<div className="ops-confirm"><strong>Hay ventas recuperables en este navegador</strong><div className="ops-actions">{recovery.otherSales.map(entry=><button key={entry.id} className="ops-button" type="button" disabled={locked} onClick={()=>recoverSale(entry)}>Recuperar {entry.payload.client?.name??'venta ocasional'} · {formatSaleDate(entry.updatedAt)}</button>)}</div></div>}
-    <div className="quick-layout"><div className="quick-main"><section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta">
+    <div className="quick-layout"><div className="quick-main"><QuickSaleGuide state={{hasItems:lines.length>0,issues,total:due/100,canCheckout,busy,pending:!!pending,confirmed:!!receipt,voided:!!receipt?.voided_at,loading,catalogUnavailable:!catalog?.pos_ready,
+      catalogError,blockedReason:recovery.takenOver?'Esta venta está abierta en otra pestaña. Continúa allí.':recovery.error,error}}
+      onAction={action=>{if(action.kind==='reload'){setAttempt(n=>n+1);return;}
+        if(action.kind==='check'){void checkConfirmation();return;}
+        if(action.kind==='receipt'){focusCart('#quick-receipt-title');return;}
+        if(locked)return;
+        if(action.kind==='browse'){searchRef.current?.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});searchRef.current?.focus({preventScroll:true});}
+        else if(action.kind==='issue'&&action.issue)resolveIssue(action.issue);
+        else focusCart(action.kind==='checkout'?'#quick-checkout':'#quick-cart-title');}}/>
+    <section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta">
       <div className="quick-customer-identity"><UserRound size={16}/>
         {client?<div className="quick-selected-client"><span>Cliente:</span><strong>{client.name??'Cliente registrado'}</strong>{client.phone&&<span>{client.phone}</span>}
           {clientHistory&&<small>{clientHistory.visits} visitas{clientHistory.last_visit&&` · Última: ${formatSaleDate(clientHistory.last_visit,clientHistory.last_visit_time_recorded)}`}</small>}</div>

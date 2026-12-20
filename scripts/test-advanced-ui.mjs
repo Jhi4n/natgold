@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {readFile,mkdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {chromium} from '@playwright/test';
+import {chromium,expect} from '@playwright/test';
 import {createServer} from 'vite';
 // Real PostgreSQL RPCs behind a local HTTP adapter; never connects to live Supabase.
 const db=new PGlite();const api='https://natgold-pos-test.supabase.co';let browser;let activePage;let checks=0;let queue=Promise.resolve();
@@ -10,6 +10,7 @@ let setReturning=new Set();
 let compositeReturning=new Set();
 const sql=(s,args=[])=>db.query(s,args);const value=async(s,args)=>(await sql(s,args)).rows[0]?.value;
 const check=(actual,expected,message)=>{assert.deepEqual(actual,expected,message);checks++;};
+const focused=async(locator,message)=>{await expect(locator,message).toBeFocused();checks++;};
 const uid=n=>`30000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const server=await createServer({mode:'test',cacheDir:'.test-artifacts/advanced-ui-cache',server:{host:'127.0.0.1',port:4181,strictPort:true,watch:{ignored:['**/.test-artifacts/**']}},
   define:{'import.meta.env.VITE_SUPABASE_URL':JSON.stringify(api),'import.meta.env.VITE_SUPABASE_ANON_KEY':JSON.stringify('test-public-key')}});
@@ -67,6 +68,32 @@ try{
   browser=await chromium.launch({headless:true,executablePath:existsSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':undefined});
   const desktop={width:1680,height:1050},mobile={width:390,height:844};
   let customerId;
+  {
+    const{page,context,errors}=await prepare(2,desktop);const before=await orderCount();const guide=page.getByRole('region',{name:'Guía de venta',exact:true});
+    await guide.getByRole('heading',{name:'Agrega un servicio o producto',exact:true}).waitFor();
+    check((await guide.textContent()).includes('Identificar al cliente es opcional.'),true,'The guide does not turn the optional client into a checkout requirement');
+    await guide.getByRole('button',{name:'Buscar artículos',exact:true}).click();await focused(page.getByLabel('Buscar servicio o producto',{exact:true}));
+    await add(page,'Classic Men',6);await guide.getByRole('heading',{name:'Completa los detalles',exact:true}).waitFor();
+    await guide.getByRole('button',{name:'Ir al dato pendiente',exact:true}).click();const seller=page.getByLabel('Barbero para Classic Men',{exact:true});
+    await focused(seller,'Guidance takes the operator to the missing professional');await seller.selectOption({label:'Darling'});
+    await guide.getByRole('heading',{name:'Completa el cobro',exact:true}).waitFor();await guide.getByRole('button',{name:'Completar dato de cobro',exact:true}).click();
+    await focused(page.getByLabel('Dinero recibido (USD)',{exact:true}));
+    await page.getByLabel('Propina (USD)',{exact:true}).fill('1');await guide.getByRole('heading',{name:'Completa los detalles',exact:true}).waitFor();
+    check((await guide.textContent()).includes('Asigna la propina completa'),true,'Adding a tip returns the guide to the required distribution');
+    await guide.getByRole('button',{name:'Ir al dato pendiente',exact:true}).click();await focused(page.getByRole('button',{name:'Asignar a empleado',exact:true}));
+    await page.screenshot({path:'.test-artifacts/sale-guide-details.png',fullPage:true});await page.getByRole('button',{name:'Asignar a empleado',exact:true}).click();await page.getByLabel('Empleado 1',{exact:true}).selectOption({label:'Darling'});
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('7');await guide.getByRole('heading',{name:'Lista para cobrar',exact:true}).waitFor();
+    await guide.getByRole('button',{name:'Ir a cobrar',exact:true}).click();await focused(page.locator('#quick-checkout'));
+    check(await orderCount(),before,'Following the guide never charges the customer automatically');
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click();await page.getByRole('dialog',{name:'Cancelar venta',exact:true}).getByRole('button',{name:'Sí, cancelar venta',exact:true}).click();
+    await guide.getByRole('heading',{name:'Agrega un servicio o producto',exact:true}).waitFor();check(await guide.locator('li[aria-current=step]').textContent(),'1Artículos','A new sale restarts the guide');
+    await search(page,'cafe');await add(page,'Café');await page.getByRole('button',{name:'Transferencia',exact:true}).click();await guide.getByRole('heading',{name:'Lista para cobrar',exact:true}).waitFor();
+    check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).count(),0,'Noncash payment does not add a cash instruction');
+    await page.setViewportSize(mobile);await guide.getByRole('button',{name:'Ir a cobrar',exact:true}).click();await focused(page.locator('#quick-checkout'),'The guide opens the checkout on mobile');
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await page.screenshot({path:'.test-artifacts/sale-guide-mobile.png',fullPage:true});
+    await page.locator('#quick-checkout').click();await guide.getByRole('heading',{name:'Venta registrada',exact:true}).waitFor();check(await guide.locator('li[data-state=complete]').count(),3,'Completion appears only after the server confirms the sale');
+    check(errors,[]);await context.close();
+  }
   {
     const{page,context,errors}=await prepare(2,mobile);const before=await orderCount();await page.getByRole('button',{name:'Aaron',exact:true}).click();
     await search(page,'Monster');await add(page,'Energizante Monster');await page.locator('.quick-mobile-total').click();
@@ -186,6 +213,7 @@ try{
   {
     const{page,context,errors}=await prepare(2,desktop,{loseReply:true});await search(page,'cafe');await add(page,'Café');await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');
     await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByRole('button',{name:'Resolver intento no confirmado',exact:true}).click();const count=await orderCount();
+    check(await page.getByRole('region',{name:'Guía de venta',exact:true}).getByRole('heading',{name:'Confirma el resultado del cobro',exact:true}).count(),1,'An uncertain response is never presented as a successful sale');
     await page.getByRole('dialog',{name:'Resolver intento de cobro',exact:true}).getByRole('button',{name:'Comprobar y resolver intento',exact:true}).click();
     await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();check(await orderCount(),count,'A committed request with a lost response resolves to its existing receipt');check(errors,[]);await context.close();
   }

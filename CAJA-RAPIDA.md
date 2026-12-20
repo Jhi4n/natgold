@@ -28,6 +28,8 @@ Los accesos frecuentes usan las ventas del día y los destacados del catálogo c
 
 ## Venta y cobro
 
+La **Guía de venta** acompaña cada operación con tres pasos: **Artículos → Detalles → Cobro**. Se actualiza con las mismas validaciones del resumen y muestra el siguiente dato por completar: profesional, precio, elecciones del combo, reparto de propina o forma de pago y efectivo. Su botón enfoca el campo o abre la configuración correspondiente; en celular también abre el resumen cuando hace falta. El cliente sigue siendo opcional. Al quedar lista, la guía lleva al botón de cobro sin registrar automáticamente la venta. Solo marca la operación como completada al recibir la confirmación; una respuesta incierta pide consultar el resultado. Cancelar o iniciar otra venta reinicia el seguimiento.
+
 El botón **Cancelar**, junto a **Cobrar y registrar**, pregunta si se desea cancelar la venta. Al confirmar limpia artículos, cliente, selección de barbero, propinas y reparto, efectivo recibido, referencia y observación, dejando la caja lista para empezar de nuevo. Funciona también cuando ya no quedan artículos. Un borrador guardado sigue disponible; un cobro pendiente de confirmación debe resolverse antes de reiniciar el carrito.
 
 - Se puede empezar por el cliente, el artículo o el barbero. El cliente es opcional y el nuevo cliente se crea en una ventana compacta conservando el carrito. El consentimiento comercial sigue sin seleccionarse automáticamente.
