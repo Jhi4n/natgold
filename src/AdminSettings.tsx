@@ -199,7 +199,8 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
   }
   return <section className="ops-card ops-stack"><h2>Módulos habilitados</h2>
     <p>Administra las funciones opcionales y los accesos operativos de recepción.</p>
-    {modules ? Object.entries(moduleLabels).filter(([key]) => !['basic_dashboard','website_impact'].includes(key)).map(([key, label]) => <label className="ops-check" key={key}>
+    {modules?.commercial_center&&<p>Las ofertas, pruebas y licencias adicionales se administran en <a href="#plataforma">Plataforma comercial</a>. Estos flags no sustituyen una contratación.</p>}
+    {modules ? Object.entries(moduleLabels).filter(([key]) => !['basic_dashboard','website_impact','commercial_center','commercial_platform','commercial_reports','crm_insights','commission_insights'].includes(key)&&!(modules.commercial_center&&key==='extended_sales_analysis')).map(([key, label]) => <label className="ops-check" key={key}>
       <input type="checkbox" checked={modules[key as Module] === true} disabled={busy || ['configuration', 'cash_management', 'accounting'].includes(key)}
         onChange={event => void toggle(key as Module, event.target.checked)}/>{label}</label>) : !error && <p role="status">Consultando módulos…</p>}
     {error && <p className="ops-error" role="alert">{error} <button className="ops-button" type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button></p>}

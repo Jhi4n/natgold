@@ -262,7 +262,9 @@ try {
     const { page, context, errors } = await prepare('superadmin', desktop);
     await page.goto('http://127.0.0.1:4179/?panel=1#oro');
     await page.getByText('Historial de participaciones', { exact: true }).waitFor();
-    check(await page.locator('.admin-nav-desktop a').count(),12,'Developer navigation includes the team directory');
+    check(await page.locator('.admin-nav-desktop a').count(),14,'Developer navigation includes the team directory and commercial tools');
+    check(await page.locator('.admin-nav-desktop').getByRole('link',{name:'Impulsa tu negocio',exact:true}).count(),1);
+    check(await page.locator('.admin-nav-desktop').getByRole('link',{name:'Plataforma comercial',exact:true}).count(),1);
     check(await page.getByRole('link', { name: 'Comisiones y pagos', exact: true }).count() >= 1,true);
     await page.goto('http://127.0.0.1:4179/?panel=1#inicio');
     await page.getByRole('heading',{name:'Operación del día'}).waitFor();

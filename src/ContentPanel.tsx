@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   ArrowUpRight, BarChart3, CircleAlert, Crown, Ellipsis, House, ListChecks,
-  LoaderCircle, LockKeyhole, LogOut, Megaphone, Plus, Scissors, Settings, ShoppingCart, UserRound, Users, Wallet,
+  LoaderCircle, LockKeyhole, LogOut, Megaphone, Plus, Scissors, Settings, ShoppingCart, UserRound, Users, Wallet,Sparkles,ShieldCheck,
 } from 'lucide-react';
 import { ContentEditor } from './ContentEditor';
 import { AdminSettings } from './AdminSettings';
@@ -25,6 +25,9 @@ import type { Module, PanelAccess } from './panelAccess';
 import { AuthFeedback, ChangePassword, RecoverPassword, SignIn } from './PanelAuth';
 import { EmployeeActivity } from './EmployeeActivity';
 import { TeamSettings } from './TeamSettings';
+import {CommercialCenter,CommercialNotificationButton} from './CommercialCenter';
+import {CommercialPlatform} from './CommercialPlatform';
+import {panelServerTime} from './panelAccess';
 import './admin.css';
 
 type Access = PanelAccess & { userId: string; failed?: boolean };
@@ -43,6 +46,8 @@ const panelPages = [
   { id: 'mi-actividad', label: 'Mi actividad', short: 'Actividad', icon: BarChart3, module: 'my_checkout_activity', description: 'Consulta los servicios y cobros que registraste.' },
   { id: 'mis-comisiones', label: 'Mis comisiones', short: 'Comisiones', icon: Wallet, module: 'my_barber_activity', description: 'Consulta tus servicios, comisiones y liquidaciones.' },
   { id: 'configuracion', label: 'Configuración', short: null, icon: Settings, module: 'configuration', description: 'Administra el perfil del negocio, el catálogo y la fidelización.' },
+  { id:'impulsa',label:'Impulsa tu negocio',short:null,icon:Sparkles,module:'commercial_center',description:'Herramientas adicionales, pruebas gratuitas y resultados de tu negocio.' },
+  { id:'plataforma',label:'Plataforma comercial',short:null,icon:ShieldCheck,module:'commercial_platform',description:'Desarrollo, ofertas, pruebas y contrataciones. Vista privada del desarrollador.' },
 ] as const;
 
 type PanelPage = typeof panelPages[number]['id'];
@@ -51,6 +56,13 @@ const legacyPages = new Map<string, PanelPage>([
   ['recepcion', 'registrar'], ['metricas', 'estadisticas'], ['contenido', 'promociones'], ['campana', 'promociones'], ['historial', 'ventas'],
   ['configuracion/usuarios', 'equipo'],
   ['cobrar', 'registrar'],
+]);
+const commercialPageAliases = new Map<string, string>([
+  ['commercial_intelligence', 'impulsa/commercial_intelligence'],
+  ['advanced_crm', 'impulsa/advanced_crm'],
+  ['advanced_commissions', 'impulsa/advanced_commissions'],
+  ['advanced_comissions', 'impulsa/advanced_commissions'],
+  ['impulsa/advanced_comissions', 'impulsa/advanced_commissions'],
 ]);
 
 function PanelBrand() {
@@ -128,8 +140,9 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
   const advancedSales = canUse(access, 'advanced_sales');
   const canRegister = advancedSales || canUse(access, 'staff_checkout');
   const receptionAllowed = superadmin;
-  const [requestedId, section] = requestedPage.split('/', 2);
-  const adminPages = ['inicio','registrar','clientes','ventas','equipo','comisiones','configuracion'];
+  const canonicalPage = commercialPageAliases.get(requestedPage) ?? requestedPage;
+  const [requestedId, section] = canonicalPage.split('/', 2);
+  const adminPages = ['inicio','registrar','clientes','ventas','equipo','comisiones','configuracion','impulsa'];
   const pages: Page[] = panelPages.filter(page => (page.id==='registrar' ? canRegister : canUse(access, page.module))
     && (access?.role!=='admin' || adminPages.includes(page.id))).map(page => {
     // The advanced workspace keeps its original four mobile shortcuts.
@@ -137,12 +150,14 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
     return page;
   });
   const pageId = access?.role==='admin' && requestedId==='barberos' ? 'equipo'
-    : legacyPages.get(requestedPage) ?? legacyPages.get(requestedId) ?? requestedId;
+    : legacyPages.get(canonicalPage) ?? legacyPages.get(requestedId) ?? requestedId;
   const current = pages.find(page => page.id === pageId) ?? pages[0];
   const active = current?.id;
   const accountName = typeof session.user.user_metadata?.display_name === 'string'
     ? session.user.user_metadata.display_name.trim() : '';
   const views = {
+    impulsa:<CommercialCenter revision={revision} onChanged={onChanged} section={active==='impulsa'?section:undefined} active={active==='impulsa'}/>,
+    plataforma:<CommercialPlatform revision={revision} onChanged={onChanged} active={active==='plataforma'}/>,
     inicio: <DailyOperation revision={revision}/>,
     registrar: <QuickSalePage owner={owner} revision={revision} onChanged={onChanged} active={active==='registrar'} historyAllowed={canUse(access,'basic_customer_history')} currentUser={session.user.id} campaignAllowed={canUse(access, 'golden_customer_campaign')}/>,
     clientes: advancedSales ? <ClientsPage owner={owner} revision={revision} onChanged={onChanged} loyaltyEnabled={canUse(access,'advanced_loyalty')}
@@ -167,6 +182,13 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
         <button type="button" className="ops-button" aria-expanded={archive} onClick={() => setArchive(value => !value)}>{archive ? 'Ocultar' : 'Abrir archivo'}</button>
       </div>{archive && <ReceptionPanel view="metrics"/>}</section>}/>,
   };
+
+  useEffect(() => {
+    if (canonicalPage !== requestedPage) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${canonicalPage}`);
+      setRequestedPage(canonicalPage);
+    }
+  }, [canonicalPage, requestedPage]);
 
   useEffect(() => {
     function handleHashChange() {
@@ -214,6 +236,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
             <div><h1>{active==='registrar'?'Caja rápida / Registrar venta':current.label}</h1><p>{current.description}</p></div>
           </div>}
           <div className="admin-topbar-actions">
+            {owner&&canUse(access,'commercial_center')&&<CommercialNotificationButton revision={revision}/>}
             {current && active !== 'registrar' && canRegister && <a className="admin-quick-sale" href="#registrar" aria-label="Registrar servicio">
               <Plus size={19} aria-hidden="true"/><span>Registrar servicio</span>
             </a>}
@@ -285,8 +308,16 @@ export function ContentPanel() {
     // when refreshed; every server call also checks current permissions.
     const timer = window.setInterval(refresh, 30000);
     window.addEventListener('focus', refresh);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+    const storage=(event:StorageEvent)=>{if(event.key==='natgold-license-changed')refresh();};
+    window.addEventListener('natgold-access-changed',refresh);window.addEventListener('storage',storage);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh);window.removeEventListener('natgold-access-changed',refresh);window.removeEventListener('storage',storage); };
   }, [userId]);
+
+  useEffect(()=>{if(!access)return;const now=panelServerTime(access);if(now===null)return;
+    const deadlines=Object.values(access.module_expires_at??{}).map(value=>Date.parse(value)).filter(value=>value>now);
+    if(!deadlines.length)return;const delay=Math.min(2147480000,Math.max(1,Math.ceil(Math.min(...deadlines)-now)+25));
+    const timer=window.setTimeout(()=>setAccess(current=>current?{...current}:current),delay);return()=>clearTimeout(timer);
+  },[access]);
 
   function showAuth(view: 'login' | 'recover', address = email) {
     if (authView === 'recovery-link') window.history.replaceState(null, '', '/?panel=1');

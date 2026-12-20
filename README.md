@@ -1,5 +1,7 @@
 # NATGOLD — The Art of the Cut
 
+El panel incorpora [módulos comerciales y pruebas gratuitas](MODULOS-COMERCIALES.md): centro «Impulsa tu negocio», ofertas autorizadas, pruebas por establecimiento y contratación manual desde una vista privada. Instalar `panel-modulos-comerciales.sql` después de las migraciones del POS y publicar el frontend. Las ofertas comienzan ocultas y el paquete contratado conserva su operación.
+
 El POS incorpora [venta prioritaria de combos](REDISENO-POS-COMBOS.md), selección del corte incluido, mejoras entre paquetes y confirmación con cierre automático. Sobre la operación avanzada, se activa con `panel-pos-combos.sql` y el frontend actualizado.
 
 La actualización administrativa del 19/12/2026 está documentada en [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md): instalación ordenada, reparto de propinas, pagos parciales, consolidación de clientes y recuperación de ventas. Requiere ejecutar las tres migraciones nuevas y publicar el frontend.

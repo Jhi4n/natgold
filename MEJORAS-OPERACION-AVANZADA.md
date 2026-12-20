@@ -1,5 +1,7 @@
 # Operación avanzada — 19/12/2026
 
+La ampliación del 20/12/2026 está en [Módulos comerciales y pruebas gratuitas](MODULOS-COMERCIALES.md). Se instala después de los combos del POS y añade análisis opcionales sin retirar las funciones administrativas de esta actualización.
+
 Implementación local basada en [la auditoría crítica](AUDITORIA-CRITICA-2026-12-19.md). Alcance acordado: ventas, clientes, empleados y pagos; las ampliaciones de otros módulos quedan para después. La propina se asigna expresamente al cobrar, con reparto cuando participan varios empleados.
 
 ## Instalación en Supabase
