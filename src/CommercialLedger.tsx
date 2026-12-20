@@ -270,9 +270,9 @@ export function TeamBarbers({ revision, onChanged, canManageTeam, extended = fal
       </fieldset>
       <details><summary>Precios personalizados por servicio</summary>
         <fieldset className="ops-grid" disabled={busy}>{catalog.value?.services.map(service => <label key={service.id}>{service.name}
-          <input name={`price-${service.id}`} type="number" min="0" max="999999.99" step=".01"
+          {service.combo_tier!=null?<><input type="hidden" name={`price-${service.id}`} value={editing.barber?.service_prices[service.id]??''}/><small>Precio cerrado: {formatMoney(service.price??0)}. Se administra en el catálogo.</small></>:<input name={`price-${service.id}`} type="number" min="0" max="999999.99" step=".01"
             placeholder={service.price == null ? 'Sin precio base' : formatMoney(service.price)}
-            defaultValue={editing.barber?.service_prices[service.id] ?? ''}/></label>)}</fieldset>
+            defaultValue={editing.barber?.service_prices[service.id] ?? ''}/>}</label>)}</fieldset>
       </details>
       <div className="ops-actions"><button className="admin-primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</button>
         <button className="ops-button" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button></div>

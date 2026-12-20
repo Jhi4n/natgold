@@ -224,6 +224,54 @@ try{
     await page.getByRole('dialog',{name:'Resolver intento de pago',exact:true}).getByRole('button',{name:'Comprobar y resolver pago',exact:true}).click();
     await page.getByText('Pago registrado: $0,50 · Efectivo.',{exact:true}).waitFor();check(calls.filter(c=>c.name==='record_employee_payment').length,1,'A payment confirmation never repeats the delivery record');check(errors,[]);await context.close();
   }
+  await sequential(async()=>{await db.exec('reset role');await db.exec(await readFile(new URL('../panel-pos-combos.sql',import.meta.url),'utf8'));});
+  {
+    const{page,context,errors,calls}=await prepare(2,{width:1366,height:900});const before=await orderCount();
+    check(await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).getAttribute('aria-pressed'),'true');
+    check(await page.locator('.quick-combo-card h3').allTextContents(),['Corte Plus','Corte Premium','Corte VIP'],'Commercial bundles have a stable order');
+    await page.getByRole('button',{name:'Darling',exact:true}).click();const plus=page.getByRole('article',{name:'Corte Plus',exact:true});
+    await plus.getByRole('radio',{name:'Classic Men',exact:true}).check();await plus.getByRole('radio',{name:'Café',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();
+    check(await page.locator('.quick-total').textContent(),'Total a cobrar$5,00');
+    await page.getByRole('group',{name:'Sugerencias para esta venta',exact:true}).getByRole('button',{name:/Mejorar a Corte Premium/}).click();
+    check(await page.locator('.quick-cart-lines > li').count(),1,'An upgrade replaces the source instead of duplicating it');check(await page.locator('.quick-total').textContent(),'Total a cobrar$8,00');
+    const premium=page.getByRole('article',{name:'Corte Premium',exact:true});check(await premium.getByRole('radio',{name:'Classic Men',exact:true}).isChecked(),true);check(await premium.getByRole('radio',{name:'Café',exact:true}).isChecked(),true);
+    await premium.getByRole('radio',{name:'Barba',exact:true}).check();await premium.getByRole('button',{name:/^Completar Corte Premium/}).click();
+    await page.getByRole('group',{name:'Sugerencias para esta venta',exact:true}).getByRole('button',{name:/Mejorar a Corte VIP/}).click();
+    const warning=page.getByRole('dialog',{name:'Revisar cambio de combo',exact:true});if(await warning.count())await warning.getByRole('button',{name:'Confirmar cambio de combo',exact:true}).click();
+    const vip=page.getByRole('article',{name:'Corte VIP',exact:true});await vip.getByRole('checkbox',{name:'Limpieza facial',exact:true}).check();await vip.getByRole('checkbox',{name:'Masaje 5 min',exact:true}).check();await vip.getByRole('button',{name:/^Completar Corte VIP/}).click();
+    check(await page.locator('.quick-total').textContent(),'Total a cobrar$15,00');check(await page.locator('.quick-cart-lines > li').count(),1);
+    await search(page,'cafe');await add(page,'Café');await page.getByRole('dialog',{name:'Artículo incluido en el combo',exact:true}).getByRole('button',{name:'Volver a la venta',exact:true}).click();
+    check(await page.locator('.quick-cart-lines > li').count(),1,'A drink included in VIP is not silently charged again');await search(page,'');
+    await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.locator('.quick-field-help').getByText('Indica cuánto dinero recibiste para calcular el cambio.',{exact:true}).waitFor();
+    await focused(page.getByLabel('Dinero recibido (USD)',{exact:true}));check(await orderCount(),before,'The checkout help never writes an incomplete sale');
+    await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('20');await page.screenshot({path:'.test-artifacts/pos-combos-desktop.png',fullPage:true});
+    await page.getByRole('button',{name:/^Cobrar y registrar/}).click();const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});await receipt.waitFor();
+    const request=calls.filter(c=>c.name==='complete_sale').at(-1).body;check(request.p_lines.length,1);check(request.p_lines[0].amount,15);check(request.p_lines[0].choices,{cut:'classic',drink:'coffee',facial:'facial',massage:'massage'});
+    await receipt.hover();await context.addInitScript(()=>{window.print=()=>{if(parent!==window){parent.__printedTicket=document.body.innerText;dispatchEvent(new Event('afterprint'));}};});await page.keyboard.press('F7');await page.waitForFunction(()=>typeof window.__printedTicket==='string');
+    const ticket=await page.evaluate(()=>window.__printedTicket);check(ticket.includes('Tipo de corte: Classic Men'),true,'The printable receipt retains the actual cut');
+    check(ticket.includes('Conservar recibo'),false,'The countdown action never prints on the customer ticket');check(ticket.includes('Cierre en pausa'),false,'The operational countdown is excluded from the ticket');
+    await page.locator('#quick-receipt-title').focus();
+    await page.mouse.move(0,0);await receipt.waitFor({state:'hidden',timeout:8000});check(await page.locator('.quick-cart-lines > li').count(),0,'A confirmed sale closes after its visible countdown');
+    await page.getByRole('button',{name:/^Último recibo/}).click();await receipt.waitFor();check(await receipt.getByRole('progressbar').count(),0,'A reopened receipt stays available for printing');check(await orderCount(),before+1);
+    await receipt.getByRole('button',{name:/^Nueva venta/}).click();await expect(page.getByLabel('Buscar servicio o producto',{exact:true})).toBeFocused();await expect(page.locator('.quick-barbers button').first()).toBeEnabled();await page.keyboard.press('F3');await focused(page.locator('.quick-barbers button').first());await page.keyboard.press('F4');await focused(page.getByLabel('Buscar servicio o producto',{exact:true}));
+    check(errors,[]);await context.close();
+  }
+  {
+    await sequential(async()=>{await db.exec('reset role');await sql("update public.mvp_services set price=6 where pos_key='corte-plus'");});
+    const{page,context,errors}=await prepare(2,mobile);const plus=page.getByRole('article',{name:'Corte Plus',exact:true});
+    check((await plus.getByRole('button',{name:/^Agregar Corte Plus/}).textContent()).includes('$6,00'),true,'The card price comes from the database');
+    await plus.getByRole('radio',{name:'Mullet',exact:true}).check();await plus.getByRole('radio',{name:'Agua',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();await page.locator('.quick-mobile-total').click();
+    await page.keyboard.press('F9');const barber=page.getByLabel('Barbero para Corte Plus',{exact:true});await focused(barber);check(await page.locator('.quick-field-help').count(),1,'F9 explains the missing professional on mobile');
+    check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await page.screenshot({path:'.test-artifacts/pos-combos-mobile.png',fullPage:true});check(errors,[]);await context.close();
+  }
+  {
+    const{page,context,errors}=await prepare(1,desktop);await page.goto('http://127.0.0.1:4181/?panel=1#configuracion');await page.getByRole('button',{name:'Catálogo y pagos',exact:true}).click();
+    await page.locator('tbody tr').filter({hasText:'Corte Plus'}).getByRole('button',{name:'Composición',exact:true}).click();
+    check(await page.getByRole('button',{name:'Quitar grupo 1',exact:true}).isDisabled(),true,'The required cut group cannot be removed from a closed combo');
+    check(await page.getByLabel('Artículo de Opción 1.5',{exact:true}).getByRole('option',{name:'Corte con tijera',exact:true}).count(),1,'Scissors remains a valid technique in the composition editor');
+    await page.getByLabel('Complemento incluido 1',{exact:true}).fill('Mascarilla incluida');await page.getByRole('button',{name:'Guardar composición',exact:true}).click();await page.getByText('Composición actualizada para los siguientes cobros.',{exact:true}).waitFor();
+    check(errors,[]);await context.close();
+  }
   console.log(`Advanced UI: ${checks} checks passed with real PostgreSQL RPCs.`);
 }catch(e){await activePage?.screenshot({path:'.test-artifacts/advanced-ui-failure.png',fullPage:true}).catch(()=>{});console.error('Advanced UI test failed:',e.stack??e.message);process.exitCode=1;}
 finally{await browser?.close();await server.close();await queue;await db.close();}

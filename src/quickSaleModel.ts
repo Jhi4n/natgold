@@ -19,11 +19,12 @@ export function categoryOf(item:PosItem):PosCategory {
   if(/lavado|diseno|hidrat/.test(name))return 'extras';
   return 'cuts';
 }
-export function configuredPrice(item:PosItem,barber?:CatalogBarber) { return barber?.service_prices[item.id]??item.price; }
-export function resolvedMode(item:PosItem) { return item.price_mode??(item.price==null?'manual':'fixed'); }
+export function configuredPrice(item:PosItem,barber?:CatalogBarber) { return item.combo_tier!=null?item.price:barber?.service_prices[item.id]??item.price; }
+export function resolvedMode(item:PosItem) { return item.combo_tier!=null?'fixed':item.price_mode??(item.price==null?'manual':'fixed'); }
+export function comboTier(item:PosItem) { return item.combo_tier??({'corte-plus':1,'corte-premium':2,'corte-vip':3}[item.pos_key??item.slug]??0); }
 export function includedComponents(item:PosItem,choices:Record<string,string>):ComboComponent[] {
   return [...(item.combo_definition?.included??[]),...(item.combo_definition?.groups??[]).flatMap(group=>
-    group.options.filter(option=>option.key===choices[group.key]))];
+    group.options.filter(option=>option.key===choices[group.key]).map(option=>({...option,group_label:group.label})))];
 }
 export function includesItem(combo:PosItem,choices:Record<string,string>,candidate:PosItem) {
   return includedComponents(combo,choices).some(part=>part.catalog_id===candidate.id);

@@ -1,6 +1,6 @@
 import type { CatalogBarber } from './commerce';
 import type { CartLine, PosItem } from './quickSaleApi';
-import { categoryOf, configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
+import { categoryOf,comboTier, configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
 
 export type SaleSuggestion = { id:string;kind:'extra'|'upgrade';item:PosItem;lineId?:string;choices?:Record<string,string>;cents:number|null;reference:boolean };
 export function suggestedPrice(item:PosItem,barber?:CatalogBarber) {
@@ -37,14 +37,15 @@ export function saleSuggestions(lines:CartLine[],items:PosItem[],barbers:Catalog
   const available=items.filter(item=>item.active&&!lines.some(line=>line.serviceId===item.id)
     &&!included.some(part=>part.catalog_id===item.id));
   const result:SaleSuggestion[]=[];
-  const premium=available.find(item=>item.pos_key==='corte-premium'&&item.combo_definition);
   const source=selected.find(({line,item})=>item&&validAmount(line.amount)&&!line.promotionId&&!line.asExtra
-    &&['classic-men','fade','taper','mullet','corte-plus'].includes(item.pos_key??item.slug));
+    &&['classic-men','fade','taper','mullet','corte-tijera','corte-plus','corte-premium'].includes(item.pos_key??item.slug));
+  const premium=source&&available.find(item=>comboTier(item)===(source.item&&comboTier(source.item)===2?3:2)&&item.combo_definition);
   if(premium&&source){
     const price=suggestedPrice(premium,barbers.find(b=>b.id===source.line.barberId));
     const choices:Record<string,string>={};
     for(const group of premium.combo_definition?.groups??[]){
       if(group.options.some(option=>option.key===source.line.choices[group.key])){choices[group.key]=source.line.choices[group.key];continue;}
+      if(group.key==='cut'){const cut=group.options.find(option=>option.catalog_id===source.item?.id);if(cut){choices[group.key]=cut.key;continue;}}
       const present=group.options.find(option=>option.catalog_id!=null&&selected.some(({line,item})=>line.id!==source.line.id&&!line.asExtra
         &&!!item&&item.id===option.catalog_id&&(item.item_kind==='product'||line.barberId===source.line.barberId)));
       if(present)choices[group.key]=present.key;

@@ -4,6 +4,8 @@ La pantalla `/?panel=1#registrar` reemplaza el formulario anterior por un catál
 
 ## Activación
 
+La versión actual incorpora el [rediseño con prioridad en combos](REDISENO-POS-COMBOS.md). Tras instalar la operación avanzada, ejecutar [panel-pos-combos.sql](panel-pos-combos.sql) y publicar el frontend. Este paso configura los nuevos paquetes cerrados y el tipo de corte incluido.
+
 Para la actualización actual de ventas, clientes y pagos, continuar después de esta migración base con las tres migraciones indicadas en [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md). Ese documento describe el contrato de cobro vigente y su instalación; las instrucciones siguientes describen la base de Caja rápida.
 
 1. Con la administración operativa y `panel-ventas.sql` instalados, ejecutar **[panel-caja-rapida.sql](panel-caja-rapida.sql)** en Supabase SQL Editor. Si se van a cargar las filas del Excel, ejecutar antes su importador.
@@ -20,7 +22,7 @@ Los servicios del PDF se incorporan como referencias de precio y cobros variable
 
 Las coincidencias por nombre normalizan mayúsculas, acentos y signos como «+». Fade y Taper conservan sus identidades existentes. El corte genérico no se fusiona automáticamente con Classic Men y las cejas históricas no se convierten en depilación de cejas. Una venta histórica de producto sin identificar no se renombra a Monster.
 
-**Corte VIP permanece inactivo cuando es nuevo**, con una nota sobre los precios $14,99/$15,00 y sus inclusiones distintas. No se inventa una tarifa de agua individual. Las duraciones iniciales de conceptos nuevos son administrativas y deben ajustarse: el PDF no las publica.
+La instalación base dejó VIP inactivo por las diferencias del PDF. El rediseño comercial posterior lo activa a $15, configura Plus a $5 y Premium a $8 como paquetes cerrados y registra Agua mineral a $0,50, según el documento nuevo. Las tarifas individuales continúan siendo configurables y las duraciones iniciales deben ajustarse: el PDF no las publica.
 
 El administrador puede editar categoría, tipo de precio, referencia, mínimo, destacado, nota, actividad, duración y porcentaje de producto. Los modos son **fijo**, **variable al cobrar** y **desde un mínimo**. Recepción puede indicar precios variables de artículos configurados con ese modo, respetando mínimos; mantiene la tarifa o promoción autorizada en los artículos fijos. Un artículo gratuito requiere administrador. Estos límites se verifican también en Supabase.
 
@@ -40,7 +42,7 @@ El botón **Cancelar**, junto a **Cobrar y registrar**, pregunta si se desea can
 - Efectivo exige recibido suficiente y calcula cambio. Transferencia/tarjeta permiten referencia opcional y no simulan confirmación bancaria.
 - El registro usa una sola transacción sobre las órdenes y líneas existentes. Una falla revierte la operación completa.
 
-Después de confirmar el cobro, el panel derecho muestra un recibo con el total pagado (incluida la propina), forma de pago y, en efectivo, recibido y **cambio a entregar** destacado. El catálogo mantiene su posición. El recibo permanece visible hasta iniciar **Nueva venta / F1** o agregar otro artículo; abrir y cancelar la configuración de un artículo lo conserva. **Ver detalle** abre la venta registrada. El historial reciente se actualiza y mantiene los cobros anteriores.
+Después de confirmar el cobro, el panel derecho muestra un recibo con el total pagado (incluida la propina), forma de pago y, en efectivo, recibido y **cambio a entregar** destacado. Con el catálogo nuevo se cierra tras tres segundos visibles, pausables al interactuar; **Conservar recibo** lo mantiene abierto y **Último recibo** permite recuperarlo. **Ver detalle** abre la venta registrada. El historial reciente se actualiza y mantiene los cobros anteriores.
 
 La confirmación permanece dentro de **Resumen de venta**, con una animación breve del aro, el check y destellos. Aparece al recibir la confirmación de Supabase y no se repite al refrescar el catálogo. El identificador mostrado pertenece a la venta registrada; no es un número de comprobante inventado. Si el navegador solicita reducir movimiento, el check aparece completo sin animación.
 
@@ -74,7 +76,7 @@ Si se pierde la respuesta de un cobro, el carrito queda temporalmente bloqueado 
 
 ## Atajos y adaptación
 
-F1 inicia otra venta con confirmación si hay cambios; F2 busca cliente conservando la selección actual, F3 busca artículo, F4 enfoca barbero, F7 imprime el recibo confirmado, F8 guarda borrador y F9 abre el cobro o registra cuando los datos son válidos. Escape cierra ventanas. Los atajos solo actúan mientras Caja rápida está activa.
+F1 inicia otra venta con confirmación si hay cambios; F2 busca cliente conservando la selección actual, F3 enfoca barbero, F4 busca artículo, F7 imprime el recibo abierto, F8 guarda borrador y F9 dirige al dato pendiente o registra cuando los datos son válidos. Escape cierra ventanas. Los atajos solo actúan mientras Caja rápida está activa.
 
 En escritorio se mantienen catálogo y carrito en columnas, con navegación lateral estrecha, cliente y barbero en barras compactas y doce accesos frecuentes. A 1366 px el catálogo muestra cuatro columnas de tarjetas. Las categorías y la búsqueda permiten recorrer el catálogo completo con desplazamiento dentro de la lista. En celular se muestran dos columnas de artículos y un botón inferior con el total que abre el cobro. Se conserva la navegación web y sus permisos. Este ajuste visual utiliza la migración de Caja rápida existente y se activa al actualizar el frontend.
 

@@ -40,7 +40,7 @@ export function SaleDetailDrawer({ order, canVoid, onClose, onChanged,onUpdated 
     {detail.client_id && <a className="sales-inline-link" href="#clientes" onClick={onClose}>Consultar ficha del cliente</a>}
     <ul className="sales-drawer-lines">{detail.lines.map(line => <li key={line.id}>
       <div><strong>{line.service_name}</strong><small>{line.item_kind === 'product' ? 'Producto' : 'Servicio'} · {line.barber_name ?? 'Sin barbero registrado'}</small>
-        {line.combo_details?.included.map(part=><small key={part.key}>{part.label} · Incluido</small>)}
+        {line.combo_details?.included.map(part=><small key={part.key}>{part.group_label?`${part.group_label}: `:''}{part.label} · Incluido</small>)}
         {line.as_extra&&<small>Unidad adicional de pago</small>}{line.item_note&&<small>{line.item_note}</small>}
         {line.promotion_title && <small>{line.promotion_title}</small>}
         {line.commission_amount != null && <small>Comisión aplicada: {formatMoney(line.commission_amount)} ({line.commission_percent}%)</small>}</div><b>{formatMoney(line.amount)}</b>

@@ -28,16 +28,16 @@ export function ConfigureItemDialog({ item,existing,barber,owner,offers,upgrade,
   upgrade?:{source:CartLine;sourceName:string;lines:CartLine[];items:PosItem[];choices?:Record<string,string>};
 }) {
   const base=configuredPrice(item,barber);const mode=resolvedMode(item);
-  const [amount,setAmount]=useState(!owner&&mode==='fixed'&&base!=null?String(base):existing?.amount??(base==null?'':String(base)));
+  const [amount,setAmount]=useState((!owner||item.combo_tier!=null)&&mode==='fixed'&&base!=null?String(base):existing?.amount??(base==null?'':String(base)));
   const [choices,setChoices]=useState<Record<string,string>>(()=>Object.fromEntries(Object.entries(existing?.choices??upgrade?.choices??{}).filter(([key,value])=>item.combo_definition?.groups.some(group=>group.key===key&&group.options.some(option=>option.key===value)))));
   const [note,setNote]=useState(existing?.note??upgrade?.source.note??'');
   const [promotion,setPromotion]=useState(existing?.promotionId??'');
   const [error,setError]=useState('');
-  const validOffers=offers.filter(o=>o.service===item.id && (!o.kind||o.kind==='promotion') && o.price!=null
+  const validOffers=offers.filter(o=>item.combo_tier==null&&o.service===item.id && (!o.kind||o.kind==='promotion') && o.price!=null
     &&(base==null||o.price<=base)&&offerTime(o.starts)<=Date.now()&&Date.now()<offerTime(o.ends));
   const offer=validOffers.find(o=>o.id===promotion);
   const applied=offer?.price!=null?String(offer.price):amount;
-  const editable=owner||mode!=='fixed';
+  const editable=item.combo_tier==null&&(owner||mode!=='fixed');
   const upgradePlan=upgrade?upgradeContents(upgrade.lines,upgrade.items,upgrade.source,item,choices):null;
   const before=upgrade?.lines.reduce((sum,line)=>sum+(validAmount(line.amount)?moneyCents(Number(line.amount))*line.quantity:0),0)??0;
   const increase=upgrade&&validAmount(applied)?(moneyCents(Number(applied))-moneyCents(Number(upgrade.source.amount)))*upgrade.source.quantity-(upgradePlan?.credit??0):null;
@@ -99,5 +99,7 @@ export function DraftsDialog({ drafts,filter,busy,error,onRestore,onDelete,onClo
 
 export function IncludedList({ item,line }: {item:PosItem;line:CartLine}) {
   const included=includedComponents(item,line.choices);
-  return included.length?<ul className="quick-cart-included">{included.map(i=><li key={i.key}>{i.label}<span>Incluido</span></li>)}</ul>:null;
+  const fixed=included.filter(part=>!part.group_label);
+  return included.length?<ul className="quick-cart-included">{included.filter(part=>part.group_label).map(i=><li key={i.key}>{i.group_label}: {i.label}<span>Incluido</span></li>)}
+    {fixed.length>0&&<li className="quick-cart-fixed-inclusions">{fixed.map(part=>part.label).join(' · ')}<span>Incluidos</span></li>}</ul>:null;
 }

@@ -21,6 +21,7 @@ export function checkoutIssues({lines,items,barbers,owner,payment,methods,tip,re
     if(requiresBarber(item)&&!barber)add('barber',barbers.some(b=>b.active)?`Selecciona un barbero para ${name}.`:`No hay barberos activos para ${name}. Solicita al administrador activar uno.`, 'barber','Elegir barbero');
     else if(line.barberId&&!barber)add('seller',`El vendedor de ${name} ya no está activo. Este producto permite vender sin vendedor.`, 'clear_seller','Vender sin vendedor');
     if(!validAmount(line.amount))add('price',`Indica un precio válido para ${name}, con hasta dos decimales.`, 'edit','Corregir precio');
+    else if(item.combo_tier!=null&&(Number(line.amount)!==item.price||!!line.promotionId))add('closed-combo',`${name} usa el precio cerrado de ${formatMoney(item.price??0)}. Revisa el combo.`, 'edit','Actualizar combo');
     else if(!owner&&!line.promotionId){
       const price=Number(line.amount),configured=configuredPrice(item,barber),mode=resolvedMode(item);
       if(price<=0)add('free',`El precio de ${name} debe ser mayor a cero. Un administrador puede autorizar un artículo gratuito.`, 'edit','Corregir precio');
@@ -54,6 +55,7 @@ export function checkoutError(error:unknown,fallback:string) {
   const messages:Record<string,string>={
     'Allocate the full tip to employees':'Reparte la propina completa entre los empleados antes de cobrar.',
     'Invalid tip distribution':'Revisa los destinatarios y los importes del reparto de propina.',
+    'Use the closed combo price':'Este combo tiene precio cerrado. Actualiza el catálogo y utiliza su tarifa actual.',
     'Financial attempt was cancelled':'Este intento ya se canceló. Resuélvelo para revisar el carrito antes de preparar otro cobro.',
     'Tip recipient must be active':'Un destinatario de la propina ya no está activo. Actualiza el catálogo y selecciona otro.',
     'La ficha se consolidó en otro cliente. Busca y selecciona la ficha vigente.':'La ficha se consolidó en otro cliente. Busca y selecciona la ficha vigente.',

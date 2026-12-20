@@ -12,11 +12,13 @@ import { ConfigureItemDialog,DraftsDialog,PosDialog,QuickCustomerDialog } from '
 import { QuickSaleCart } from './QuickSaleCart';
 import { QuickSaleReceipt } from './QuickSaleReceipt';
 import { QuickSaleGuide } from './QuickSaleGuide';
+import { ComboShowcase } from './ComboShowcase';
 import {TipDistribution} from './TipDistribution';
 import { posCategories,readPosCatalog,readPosDrafts,readPosRecent,recordPosSale,removePosDraft,savePosDraft,findPosOrder,cancelSaleAttempt } from './quickSaleApi';
 import type { CartLine,PosCatalog,PosCheckout,PosItem,SaleDraft,SaleDraftPayload,TipAllocation } from './quickSaleApi';
-import { cartTotals,categoryOf,configuredPrice,includesItem,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
+import { cartTotals,categoryOf,comboTier,configuredPrice,includesItem,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
 import { saleSuggestions,suggestedPrice,upgradeContents } from './quickSaleSuggestions';
+import type {SaleSuggestion} from './quickSaleSuggestions';
 import { checkoutError,checkoutIssues } from './quickSaleValidation';
 import type { CheckoutIssue } from './quickSaleValidation';
 import {usePosRecovery} from './posRecovery';
@@ -50,7 +52,9 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [tip,setTip]=useState(initial?.tip??'');const [received,setReceived]=useState(pending?.checkout.received==null?recovery.initial?.received??'':String(pending.checkout.received));
   const [tipAllocations,setTipAllocations]=useState<TipAllocation[]>(initial?.tipAllocations??[]);
   const [reference,setReference]=useState(initial?.reference??'');const [note,setNote]=useState(initial?.note??'');
-  const [query,setQuery]=useState('');const [category,setCategory]=useState('frequent');const [message,setMessage]=useState('');const [error,setError]=useState('');
+  const [query,setQuery]=useState('');const [category,setCategory]=useState('combos');const [message,setMessage]=useState('');const [error,setError]=useState('');
+  const [inlineComboId,setInlineComboId]=useState<string|null>(null);
+  const [highlightedIssue,setHighlightedIssue]=useState<string|null>(null);
   const [offers,setOffers]=useState<Offer[]>([]);const [clientHistory,setClientHistory]=useState<ClientHistory|null>(null);
   const [busy,setBusy]=useState(false);const saving=useRef(false);
   const [customerDialog,setCustomerDialog]=useState(false);const [configured,setConfigured]=useState<{item:PosItem;line?:CartLine;replace?:string;extra?:boolean;choices?:Record<string,string>}|null>(null);
@@ -58,11 +62,13 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [resolvingAttempt,setResolvingAttempt]=useState(false);
   const [cancellingSale,setCancellingSale]=useState(false);
   const [includedWarning,setIncludedWarning]=useState<PosItem|null>(null);
+  const [upgradeWarning,setUpgradeWarning]=useState<SaleSuggestion|null>(null);
   const [drafts,setDrafts]=useState<SaleDraft[]>([]);const [draftError,setDraftError]=useState('');const [draftFilter,setDraftFilter]=useState<'draft'|'pending'|null>(null);
   const [draftTotals,setDraftTotals]=useState<{pending?:number;draft?:number}>({});
   const [activeDraft,setActiveDraft]=useState<SaleDraft|null>(recovery.initial?.draft??null);const [recent,setRecent]=useState<SaleOrder[]>([]);const [recentError,setRecentError]=useState('');
   const draftIdentity=useRef<string|null>(null);
   const [receipt,setReceipt]=useState<SaleOrder|null>(null);const [detail,setDetail]=useState<SaleOrder|null>(null);
+  const [lastReceipt,setLastReceipt]=useState<SaleOrder|null>(null);const [autoReceipt,setAutoReceipt]=useState(false);
   const [goldActive,setGoldActive]=useState(false);const [gold,setGold]=useState(recovery.initial?.gold??false);
   const [transition,setTransition]=useState<(()=>void)|null>(null);const [cartOpen,setCartOpen]=useState(false);
   const [dismissedSuggestions,setDismissedSuggestions]=useState('');
@@ -111,12 +117,12 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   },[receipt?.id,active]);
   function clearPending(){setPending(null);try{sessionStorage.removeItem(storageKey);}catch{/* Session storage can be disabled. */}}
   function snapshot():SaleDraftPayload{return {client,barberId,lines,payment,channel,tip,reference,note,tipAllocations};}
-  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
+  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('combos');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
   function recoverSale(entry:RecoveredSale){if(pending)return;requestTransition(()=>{clearSale();recovery.recover(entry);const p=entry.payload;setLines(p.lines);setClient(p.client);setBarberId(p.barberId);setPayment(p.payment);setChannel(p.channel);setTip(p.tip);setReference(p.reference);setNote(p.note);setReceived(entry.received);setTipAllocations(p.tipAllocations??[]);setActiveDraft(entry.draft);setGold(entry.gold);setPending(entry.pending);setMessage('Venta recuperada. Revisa los datos antes de continuar.');});}
   function requestTransition(next:()=>void){if(lines.length||client||tip||note){setTransition(()=>next);}else next();}
   function startNewSale(){requestTransition(()=>{clearSale();requestAnimationFrame(()=>searchRef.current?.focus());});}
-  function cancelCurrentSale(){if(!canCancel||saving.current)return;clearSale();setBarberId(barbers.length===1?barbers[0].id:'');setQuery('');setCategory('frequent');setDismissedSuggestions('');setCancellingSale(false);setMessage('Venta cancelada. Puedes iniciar una nueva.');requestAnimationFrame(()=>searchRef.current?.focus());}
-  function confirmSale(order:SaleOrder){clearSale();setReceipt(order);setMessage('');onChanged();}
+  function cancelCurrentSale(){if(!canCancel||saving.current)return;clearSale();setBarberId(barbers.length===1?barbers[0].id:'');setDismissedSuggestions('');setCancellingSale(false);setMessage('Venta cancelada. Puedes iniciar una nueva.');requestAnimationFrame(()=>searchRef.current?.focus());}
+  function confirmSale(order:SaleOrder){clearSale();setReceipt(order);setLastReceipt(order);setAutoReceipt(items.some(item=>item.combo_tier!=null));setMessage('');onChanged();}
   function patchLine(id:string,patch:Partial<CartLine>){if(locked)return;setLines(rows=>rows.map(l=>l.id===id?{...l,...patch}:l));setError('');}
   function selectBarber(id:string){if(locked)return;setBarberId(id);setError('');}
   function chooseClient(){if(locked)return;setChoosingClient(true);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('dialog[aria-label="Elegir cliente"] input')?.focus());}
@@ -125,6 +131,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     (target??cartRef.current)?.scrollIntoView({block:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});target?.focus({preventScroll:true});});}
   function resolveIssue(issue:CheckoutIssue){
     if(issue.action==='reload'){setAttempt(n=>n+1);return;}if(locked)return;
+    setHighlightedIssue(issue.id);
     const line=lines.find(l=>l.id===issue.lineId);const item=line&&items.find(i=>i.id===line.serviceId);
     if(issue.action==='edit'&&line&&item){setConfigured({item,line});return;}
     if(issue.action==='clear_seller'&&line){patchLine(line.id,{barberId:''});return;}
@@ -145,7 +152,18 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       const same=rows.find(l=>l.serviceId===line.serviceId&&l.barberId===line.barberId&&l.amount===line.amount&&l.promotionId===promotionId
         &&l.asExtra===extra&&l.note===itemNote&&JSON.stringify(l.choices)===JSON.stringify(choices));
       return same?rows.map(l=>l.id===same.id?{...l,quantity:l.quantity+1}:l):[...rows,line];});
-    setConfigured(null);setError('');setReceipt(null);setMessage(upgrade?`Mejora aplicada: ${item.name}.`:`${item.name} agregado a la venta.`);
+    setConfigured(null);setInlineComboId(null);setError('');setReceipt(null);setMessage(upgrade?`Mejora aplicada: ${item.name}.`:`${item.name} agregado a la venta.`);
+  }
+  function lostUpgradeChoices(suggestion:SaleSuggestion){const source=lines.find(line=>line.id===suggestion.lineId);const original=items.find(item=>item.id===source?.serviceId);
+    return Object.entries(source?.choices??{}).filter(([key,value])=>!suggestion.item.combo_definition?.groups.some(group=>group.key===key&&group.options.some(option=>option.key===value))).map(([key,value])=>{
+      const group=original?.combo_definition?.groups.find(row=>row.key===key);return `${group?.label??key}: ${group?.options.find(option=>option.key===value)?.label??value}`;});
+  }
+  function upgradeSale(suggestion:SaleSuggestion,confirmed=false){if(locked)return;const source=lines.find(line=>line.id===suggestion.lineId);if(!source)return;
+    const price=suggestedPrice(suggestion.item,barbers.find(person=>person.id===source.barberId));
+    if(suggestion.item.combo_tier==null||price.cents==null||price.reference){setConfigured({item:suggestion.item,replace:source.id,choices:suggestion.choices});return;}
+    if(!confirmed&&lostUpgradeChoices(suggestion).length){setUpgradeWarning(suggestion);return;}
+    const choices=suggestion.choices??{};putLine(suggestion.item,String(price.cents/100),choices,source.note,'',source.asExtra,source.id,true);
+    if(suggestion.item.combo_definition?.groups.some(group=>!group.options.some(option=>option.key===choices[group.key]))){setCategory('combos');setQuery('');setInlineComboId(source.id);}
   }
   function addItem(item:PosItem,extra=false){if(locked)return;
     if(!extra&&lines.some(l=>{const combo=items.find(i=>i.id===l.serviceId);return combo&&includesItem(combo,l.choices,item);})){setIncludedWarning(item);return;}
@@ -180,6 +198,10 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       if(definite&&!pending)clearPending();setError(checkoutError(e,definite&&!pending?'No se pudo registrar la venta. El carrito se conserva; revisa los datos y vuelve a intentar.':'No llegó la confirmación. Reintenta el registro; se conservará el mismo identificador para evitar duplicados.'));
     }finally{saving.current=false;setBusy(false);}
   }
+  function attemptCheckout(){if(saving.current||recovery.takenOver)return;if(canCheckout){void submit();return;}
+    if(issues.length)resolveIssue(issues[0]);else if(!lines.length){setMessage('Agrega un servicio o producto antes de cobrar.');searchRef.current?.focus();}
+    else focusCart('#quick-cart-title');
+  }
   async function checkConfirmation(){if(!pending||saving.current)return;saving.current=true;setBusy(true);
     try{const order=await findPosOrder(pending.id);if(order){confirmSale(order);}
       else setError('Todavía no aparece una venta confirmada con este identificador. Puedes reintentar el registro.');}
@@ -196,16 +218,17 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   useEffect(()=>{if(!active)return;const keydown=(e:KeyboardEvent)=>{if(document.querySelector('dialog[open]'))return;
     if(e.key==='F1'){e.preventDefault();if(!locked)startNewSale();}
     if(e.key==='F2'){e.preventDefault();chooseClient();}
-    if(e.key==='F3'){e.preventDefault();searchRef.current?.focus();}
-    if(e.key==='F4'){e.preventDefault();document.querySelector<HTMLButtonElement>('.quick-barbers button')?.focus();}
+    if(e.key==='F3'){e.preventDefault();document.querySelector<HTMLButtonElement>('.quick-barbers button')?.focus();}
+    if(e.key==='F4'){e.preventDefault();searchRef.current?.focus();}
     if(e.key==='F8'){e.preventDefault();void saveDraft('draft');}
     if(e.key==='F7'&&receipt&&!receipt.voided_at){e.preventDefault();cartRef.current?.querySelector<HTMLButtonElement>('[data-print-receipt]')?.click();}
-    if(e.key==='F9'){e.preventDefault();if(receipt)return;if(canCheckout)void submit();else{setCartOpen(true);requestAnimationFrame(()=>{cartRef.current?.scrollIntoView({block:'start',behavior:'smooth'});document.getElementById('quick-checkout-issues')?.focus({preventScroll:true});});}}
+    if(e.key==='F9'){e.preventDefault();if(!receipt)attemptCheckout();}
   };window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);});
 
-  const filtered=items.filter(item=>query?normalizeSearch(item.name+' '+item.slug).includes(normalizeSearch(query)):category==='frequent'
-    ?true:categoryOf(item)===category);
-  const visible=category==='frequent'&&!query?[...filtered].sort((a,b)=>(b.frequency??0)-(a.frequency??0)||Number(!!b.pos_featured)-Number(!!a.pos_featured)||a.name.localeCompare(b.name)).slice(0,12):filtered;
+  const matches=(item:PosItem)=>normalizeSearch(item.name+' '+item.slug).includes(normalizeSearch(query));
+  const comboItems=items.filter(item=>categoryOf(item)==='combos'&&(query?matches(item):category==='combos')).sort((a,b)=>(comboTier(a)||99)-(comboTier(b)||99)||a.name.localeCompare(b.name));
+  const filtered=items.filter(item=>query?matches(item)&&!comboItems.some(combo=>combo.id===item.id):category==='frequent'?true:category==='combos'?categoryOf(item)!=='combos':categoryOf(item)===category);
+  const visible=['combos','frequent'].includes(category)&&!query?[...filtered].sort((a,b)=>(b.frequency??0)-(a.frequency??0)||Number(!!b.pos_featured)-Number(!!a.pos_featured)||a.name.localeCompare(b.name)).slice(0,12):filtered;
   const availableCategories=Object.entries(posCategories).filter(([key])=>items.some(i=>categoryOf(i)===key));
   const suggestions=saleSuggestions(lines,items,barbers,barberId);
   const suggestionKey=JSON.stringify([barberId,lines,suggestions.map(s=>[s.id,s.cents,s.reference])]);
@@ -216,6 +239,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     <button type="button" className="ops-button" disabled={busy||!!pending} onClick={()=>setDraftFilter('pending')}><History size={15}/>Pendientes{pendingCount>0&&` (${pendingCount})`}</button>
     <button type="button" className="ops-button" disabled={busy||!!pending} onClick={()=>setDraftFilter('draft')}><FilePenLine size={15}/>Borradores{draftCount>0&&` (${draftCount})`}</button>
     <button type="button" className="ops-button" onClick={()=>recentRef.current?.scrollIntoView({behavior:'smooth',block:'center'})}><History size={15}/>Historial de hoy</button></div>
+    {lastReceipt&&!receipt&&!lines.length&&!pending&&<button type="button" className="ops-button quick-last-receipt" onClick={()=>{setReceipt(lastReceipt);setAutoReceipt(false);setCartOpen(true);}}>Último recibo · {formatMoney(lastReceipt.amount+(lastReceipt.tip??0))}</button>}
     <span className="quick-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',dateStyle:'medium'}).format(new Date())}</span></div>
     {catalog&&!catalog.pos_ready&&<p className="ops-error" role="alert">Para habilitar el cobro de Caja rápida, ejecuta panel-caja-rapida.sql en Supabase. Tu catálogo actual se conserva.</p>}
     {message&&<p className="quick-status" role="status">{message}</p>}
@@ -231,30 +255,36 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
         if(action.kind==='browse'){searchRef.current?.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});searchRef.current?.focus({preventScroll:true});}
         else if(action.kind==='issue'&&action.issue)resolveIssue(action.issue);
         else focusCart(action.kind==='checkout'?'#quick-checkout':'#quick-cart-title');}}/>
-    <section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta">
+    <div className="quick-assignment"><section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta"><h2 className="quick-selector-label">Cliente <kbd>F2</kbd></h2>
       <div className="quick-customer-identity"><UserRound size={16}/>
         {client?<div className="quick-selected-client"><span>Cliente:</span><strong>{client.name??'Cliente registrado'}</strong>{client.phone&&<span>{client.phone}</span>}
           {clientHistory&&<small>{clientHistory.visits} visitas{clientHistory.last_visit&&` · Última: ${formatSaleDate(clientHistory.last_visit,clientHistory.last_visit_time_recorded)}`}</small>}</div>
-          :<ClientSearch revision={revision} queryOnly disabled={locked} placeholder="Cliente ocasional · Buscar nombre o celular (F2)" onSelect={c=>{setClient(c);setGold(false);}}/>}
+          :<ClientSearch revision={revision} queryOnly disabled={locked} placeholder="Buscar nombre o celular…" onSelect={c=>{setClient(c);setGold(false);}}/>}
       </div>
       <div className="ops-actions">{client&&<button type="button" className="ops-button" disabled={locked} onClick={chooseClient}>Cambiar cliente <kbd>F2</kbd></button>}
+        <button type="button" className="ops-button" disabled={locked} aria-pressed={!client} onClick={()=>{setClient(null);setGold(false);}}>Venta ocasional</button>
         <button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog(true)}><Plus size={13}/>Nuevo cliente</button></div>
     </section>
-    <section className="quick-surface quick-barbers" aria-label="Barbero responsable"><h2 className="quick-sr-only">Barbero o vendedor</h2>
+    <section className="quick-surface quick-barbers" aria-label="Barbero responsable"><h2 className="quick-selector-label">Barbero asignado <kbd>F3</kbd></h2>
       <div role="group" aria-label="Barberos activos">{barbers.map(barber=><button type="button" key={barber.id} disabled={locked} aria-pressed={barberId===barber.id} onClick={()=>selectBarber(barber.id)}>
         <BarberMark key={barber.photo_url??barber.id} barber={barber}/><span>{barber.name}</span>{barberId===barber.id&&<Check size={14}/>}</button>)}
         <button type="button" disabled={locked} aria-pressed={!barberId} onClick={()=>selectBarber('')}><UserRound size={18}/>Sin barbero</button></div>
       {!loading&&!barbers.length&&<p className="quick-muted">Configura un barbero activo para registrar servicios.</p>}
       <div className="quick-barber-default"><span>Barbero para próximos artículos</span>{barberId&&lines.some(line=>line.barberId!==barberId)&&<button type="button" className="quick-edit-price" disabled={locked} onClick={()=>setReassigning(true)}>Aplicar al carrito existente</button>}</div>
-    </section>
+    </section></div>
     <section className="quick-surface quick-catalog" aria-label="Catálogo de servicios y productos"><h2 className="quick-sr-only">Catálogo</h2>
-      <div className="quick-categories" role="group" aria-label="Categorías del catálogo"><button type="button" aria-pressed={category==='frequent'&&!query} onClick={()=>{setCategory('frequent');setQuery('');}}><Star size={14}/>Frecuentes</button>
-        {availableCategories.map(([key,label])=>{const Icon=categoryIcons[key as keyof typeof categoryIcons];return <button type="button" key={key} aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Icon size={12}/>{label}</button>;})}</div>
+      <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{availableCategories.filter(([key])=>key==='combos').map(([key,label])=><button key={key} type="button" aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Sparkles size={12}/>{label}</button>)}
+        <button type="button" aria-pressed={category==='frequent'&&!query} onClick={()=>{setCategory('frequent');setQuery('');}}><Star size={14}/>Frecuentes</button>
+        {availableCategories.filter(([key])=>key!=='combos').map(([key,label])=>{const Icon=categoryIcons[key as keyof typeof categoryIcons];return <button type="button" key={key} aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Icon size={12}/>{label}</button>;})}</div>
       <div className="quick-catalog-heading"><span className="quick-catalog-count">{query?`${visible.length} resultados`:category==='frequent'?'Tus accesos rápidos':posCategories[category as keyof typeof posCategories]}</span>
         <label className="quick-catalog-search"><Search size={14}/><input ref={searchRef} type="search" value={query} disabled={locked}
-          onChange={e=>setQuery(e.target.value)} maxLength={100} placeholder="Buscar servicio o producto…" aria-label="Buscar servicio o producto"/><kbd>F3</kbd></label></div>
+          onChange={e=>setQuery(e.target.value)} maxLength={100} placeholder="Buscar servicio o producto…" aria-label="Buscar servicio o producto"/><kbd>F4</kbd></label></div>
+      <div role="group" aria-label="Catálogo de caja">
+      {!loading&&!catalogError&&comboItems.length>0&&<ComboShowcase items={comboItems} barber={barbers.find(person=>person.id===barberId)} disabled={locked} editing={lines.find(line=>line.id===inlineComboId)}
+        onConfigure={item=>addItem(item)} onAdd={(item,price,choices,editing)=>putLine(item,price,choices,editing?.note??'','',editing?.asExtra??false,editing?.id)}/>}
+      {!query&&category==='combos'&&<h3 className="quick-selection-title">Selección rápida · Productos y extras</h3>}
       {catalogError?<div><p role="alert" className="ops-error">{catalogError}</p><button className="ops-button" type="button" onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></div>:loading?<p className="quick-empty" role="status">Cargando catálogo…</p>:
-        visible.length?<div className="quick-catalog-grid" role="group" aria-label="Catálogo de caja">{visible.map(item=>{const count=lines.filter(l=>l.serviceId===item.id).reduce((n,l)=>n+l.quantity,0);
+        visible.length?<div className="quick-catalog-grid">{visible.map(item=>{const count=lines.filter(l=>l.serviceId===item.id).reduce((n,l)=>n+l.quantity,0);
           const price=configuredPrice(item,barbers.find(b=>b.id===barberId));const suggested=suggestedPrice(item,barbers.find(b=>b.id===barberId));
           const summary=item.combo_definition?[...item.combo_definition.included.map(p=>p.label),...item.combo_definition.groups.map(g=>g.options.map(o=>o.label).join(' / '))].join(' · '):'';
           return <button type="button" className="quick-tile" key={item.id} disabled={locked} data-selected={count>0?true:undefined} onClick={()=>addItem(item)} title={item.pos_note??item.name}>
@@ -262,9 +292,9 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
             {summary&&<small className="quick-tile-summary">{summary}</small>}
             <span className="quick-tile-footer"><span className="quick-tile-price">{price!=null?formatMoney(price):suggested.cents!=null?`${resolvedMode(item)==='from'?'Desde':'Ref.'} ${formatMoney(suggested.cents/100)}`:'Elegir precio'}</span>
               {resolvedMode(item)==='manual'&&<small className="quick-variable">Variable</small>}{categoryOf(item)==='combos'&&<small className="quick-combo">Combo</small>}</span>
-          </button>;})}</div>:<p className="quick-empty">{query?'Sin coincidencias. Prueba otro nombre.':'No hay artículos activos en esta categoría.'}</p>}
-      {suggestions.length>0&&dismissedSuggestions!==suggestionKey&&<div className="quick-suggestions" role="group" aria-label="Sugerencias para esta venta"><span><Lightbulb size={14}/>Sugerencia</span>
-        <div>{suggestions.map(suggestion=><button key={suggestion.id} type="button" disabled={locked} onClick={()=>suggestion.kind==='upgrade'?setConfigured({item:suggestion.item,replace:suggestion.lineId,choices:suggestion.choices}):addItem(suggestion.item)}
+          </button>;})}</div>:!comboItems.length&&<p className="quick-empty">{query?'Sin coincidencias. Prueba otro nombre.':'No hay artículos activos en esta categoría.'}</p>}</div>
+      {suggestions.length>0&&dismissedSuggestions!==suggestionKey&&<div className="quick-suggestions" role="group" aria-label="Sugerencias para esta venta"><span><Lightbulb size={14}/>Asistente de venta</span>
+        <div>{suggestions.map(suggestion=><button key={suggestion.id} type="button" disabled={locked} onClick={()=>suggestion.kind==='upgrade'?upgradeSale(suggestion):addItem(suggestion.item)}
           title={suggestion.reference?'Precio de referencia; confirma el importe antes de agregar.':undefined}>
           {suggestion.kind==='upgrade'?<ArrowUpCircle size={13}/>:<Plus size={13}/>}<span>{suggestion.kind==='upgrade'?'Mejorar a':'Agregar'} {suggestion.item.name}</span>
           <b>{suggestion.cents==null?'Elegir precio':`${suggestion.reference?'Ref. ':''}${suggestion.cents>0?'+':suggestion.cents<0?'Ahorras ':''}${suggestion.cents===0?'Sin aumento':formatMoney(Math.abs(suggestion.cents)/100)}`}</b></button>)}</div>
@@ -278,14 +308,14 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
         <td>{formatSaleDate(order.created_at,order.time_recorded)}</td><td>{order.client_name??(order.client_id?'Cliente registrado':'Ocasional')}</td><td>{order.lines.map(l=>l.service_name).join(', ')}</td><td>{formatMoney(order.amount)}</td>
         <td><button type="button" className="quick-sale-detail" onClick={()=>setDetail(order)}>{order.voided_at?'Anulada':'Ver cobro'}</button></td></tr>)}</tbody></table></div>:<p className="quick-muted">{owner?'Todavía no hay ventas registradas hoy.':'Todavía no tienes ventas registradas hoy.'}</p>}
     </section></div>
-    <aside className={`quick-cart quick-surface${cartOpen||receipt?' quick-cart-open':''}`} ref={cartRef} aria-label="Cobro de la venta">{receipt?<QuickSaleReceipt order={receipt} disabled={locked} onNewSale={startNewSale} onDetail={()=>setDetail(receipt)}/>:<QuickSaleCart lines={lines} items={items} barbers={barbers} owner={owner}
+    <aside className={`quick-cart quick-surface${cartOpen||receipt?' quick-cart-open':''}`} ref={cartRef} aria-label="Cobro de la venta">{receipt?<QuickSaleReceipt key={receipt.id} order={receipt} disabled={locked} autoClose={autoReceipt&&active&&!detail} onDismiss={()=>{setReceipt(null);setCartOpen(false);}} onNewSale={startNewSale} onDetail={()=>setDetail(receipt)}/>:<QuickSaleCart lines={lines} items={items} barbers={barbers} owner={owner}
       clientName={client?(client.name??client.phone??'Cliente registrado'):'Venta ocasional'} methods={methods} payment={payment} setPayment={p=>{setPayment(p);setReference('');}} tip={tip} setTip={setTip} received={received} setReceived={setReceived}
       reference={reference} setReference={setReference} note={note} setNote={setNote} busy={busy} locked={locked} retry={!!pending} canCheckout={canCheckout} canCancel={canCancel} onCancel={()=>{if(canCancel)setCancellingSale(true);}} error={error} conflicts={conflicts}
-      issues={issues} onIssue={resolveIssue} onBarber={selectLineBarber}
+      issues={issues} highlightedIssue={highlightedIssue} onIssue={resolveIssue} onBarber={selectLineBarber}
       tipDistribution={tipsRequired?<TipDistribution tip={tip} barbers={barbers} value={tipAllocations} onChange={setTipAllocations} disabled={locked}/>:undefined}
       onCancelAttempt={catalog?.checkout_api&&!recovery.takenOver?()=>setResolvingAttempt(true):undefined}
       onEdit={line=>{const item=items.find(i=>i.id===line.serviceId);if(item&&!locked)setConfigured({item,line});}} onQuantity={(line,n)=>patchLine(line.id,{quantity:n})}
-      onRemove={line=>{if(!locked)setLines(rows=>rows.filter(l=>l.id!==line.id));}} onMarkExtra={line=>patchLine(line.id,{asExtra:true})} onSubmit={()=>void submit()} onCheck={()=>void checkConfirmation()} onDraft={()=>void saveDraft('draft')} onPending={()=>void saveDraft('pending')}/>}
+      onRemove={line=>{if(!locked)setLines(rows=>rows.filter(l=>l.id!==line.id));}} onMarkExtra={line=>patchLine(line.id,{asExtra:true})} onSubmit={attemptCheckout} onCheck={()=>void checkConfirmation()} onDraft={()=>void saveDraft('draft')} onPending={()=>void saveDraft('pending')}/>}
     </aside></div>
     <button type="button" className="quick-mobile-total" data-receipt={receipt?true:undefined} data-voided={receipt?.voided_at?true:undefined} onClick={()=>{setCartOpen(true);requestAnimationFrame(()=>cartRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));}}>
       {receipt?(receipt.voided_at?<X size={20}/>:<CheckCircle2 size={20}/>):<ShoppingCart size={20}/>}<span>{receipt?(receipt.voided_at?'Ver venta anulada':'Ver recibo de la venta'):`Ver cobro · ${totals.units} artículos`}</span>
@@ -310,10 +340,12 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       owner={owner} offers={offers} onClose={()=>setConfigured(null)} onSave={(amount,choices,itemNote,promotion)=>putLine(configured.item,amount,choices,itemNote,promotion,configured.extra??configured.line?.asExtra??false,configured.line?.id??configured.replace,!!configured.replace)}/>}
     {includedWarning&&<PosDialog title="Artículo incluido en el combo" onClose={()=>setIncludedWarning(null)}><p>{includedWarning.name} ya está incluido en tu selección. Puedes agregar una unidad adicional de pago.</p>
       <div className="ops-actions"><button type="button" className="admin-primary" onClick={()=>{const item=includedWarning;setIncludedWarning(null);addItem(item,true);}}>Agregar unidad adicional de pago</button><button type="button" className="ops-button" onClick={()=>setIncludedWarning(null)}>Volver a la venta</button></div></PosDialog>}
+    {upgradeWarning&&<PosDialog title="Revisar cambio de combo" onClose={()=>setUpgradeWarning(null)}><p>{upgradeWarning.item.name} no incluye estas elecciones del combo actual:</p><ul>{lostUpgradeChoices(upgradeWarning).map(label=><li key={label}>{label}</li>)}</ul><p>Se retirarán al sustituir el combo. Revisa las inclusiones de la tarjeta antes de confirmar.</p>
+      <div className="ops-actions"><button type="button" className="ops-button" onClick={()=>setUpgradeWarning(null)}>Conservar combo actual</button><button type="button" className="admin-primary" onClick={()=>{const next=upgradeWarning;setUpgradeWarning(null);upgradeSale(next,true);}}>Confirmar cambio de combo</button></div></PosDialog>}
     {draftFilter&&<DraftsDialog drafts={drafts} filter={draftFilter} busy={busy} error={draftError} onRestore={restoreDraft} onDelete={d=>void deleteDraft(d)} onClose={()=>setDraftFilter(null)}/>}
     {transition&&<PosDialog title="Hay una venta sin guardar" onClose={()=>setTransition(null)}><p>El carrito actual tiene cambios. Puedes conservarlo o descartarlo para continuar.</p><div className="ops-actions">
       <button type="button" className="ops-button" onClick={()=>setTransition(null)}>Seguir editando</button><button type="button" className="ops-button ops-danger" onClick={()=>{const next=transition;setTransition(null);next();}}>Descartar y continuar</button></div></PosDialog>}
     {detail&&<SaleDetailDrawer key={detail.id} order={detail} canVoid={owner} onClose={()=>setDetail(null)} onChanged={onChanged}
-      onUpdated={order=>{setDetail(order);setReceipt(current=>current?.id===order.id?order:current);}}/>}
+      onUpdated={order=>{setDetail(order);setReceipt(current=>current?.id===order.id?order:current);setLastReceipt(current=>current?.id===order.id?order:current);}}/>}
   </div>;
 }

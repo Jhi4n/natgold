@@ -155,9 +155,9 @@ function CatalogSettings({ revision, onChanged }: { revision: number; onChanged:
         <label>Tipo<select name="kind" defaultValue={draft?.item_kind ?? 'service'}><option value="service">Servicio</option><option value="product">Producto</option></select></label>
         <label>Categoría de caja<select name="category" defaultValue={draft?.pos_category??(draft?.item_kind==='product'?'other':'cuts')}>
           {Object.entries(posCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-        <label>Forma de indicar el precio<select name="mode" defaultValue={draft?.price_mode??(draft?.price==null?'manual':'fixed')}>
-          <option value="manual">Precio variable al cobrar</option><option value="fixed">Tarifa fija</option><option value="from">Desde un precio mínimo</option></select></label>
-        <label>Precio base (USD)<input name="price" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.price ?? ''}/><small>Déjalo vacío para que el administrador indique el importe en cada cobro.</small></label>
+        <label>Forma de indicar el precio<select name="mode" defaultValue={draft?.combo_tier!=null?'fixed':draft?.price_mode??(draft?.price==null?'manual':'fixed')}>
+          <option value="manual" disabled={draft?.combo_tier!=null}>Precio variable al cobrar</option><option value="fixed">Tarifa fija</option><option value="from" disabled={draft?.combo_tier!=null}>Desde un precio mínimo</option></select></label>
+        <label>Precio base (USD)<input name="price" type="number" min={draft?.combo_tier!=null?'.01':'0'} step=".01" max="999999.99" required={draft?.combo_tier!=null} defaultValue={draft?.price ?? ''}/><small>{draft?.combo_tier!=null?'Precio cerrado del combo; sus elecciones no añaden cargos.':'Déjalo vacío para que el administrador indique el importe en cada cobro.'}</small></label>
         <label>Duración del servicio en minutos<input name="duration" type="number" min="1" max="600" defaultValue={draft?.duration_minutes || 30} required/></label>
         <label>Comisión por producto (%)<input name="productCommission" type="number" min="0" max="100" step=".01" defaultValue={draft?.product_commission_percent ?? 0}/><small>Solo para productos. Los servicios usan la comisión del barbero.</small></label>
         <label>Precio de referencia (USD)<input name="reference" type="number" min="0" step=".01" max="999999.99" defaultValue={draft?.reference_price??''}/></label>

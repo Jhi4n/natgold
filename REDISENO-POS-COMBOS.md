@@ -1,0 +1,60 @@
+# Caja rápida — venta por combos
+
+Rediseño sobre el POS existente, siguiendo el documento de estrategia comercial. Mantiene clientes, empleados, comisiones, propinas asignadas, borradores, idempotencia, roles y recuperación de cobros sin respuesta.
+
+## Activación
+
+1. Con las migraciones existentes y las tres de [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md) instaladas, ejecutar completo [panel-pos-combos.sql](panel-pos-combos.sql) en Supabase SQL Editor.
+2. Publicar el frontend actualizado y recargar las sesiones abiertas.
+
+El nuevo SQL es transaccional y se puede repetir. Su carga inicial configura Plus a **$5**, Premium a **$8** y VIP a **$15**, activa VIP y registra Agua mineral a **$0,50** si no existe. Los importes iniciales proceden del documento comercial; React consulta precios, composiciones, profesionales y comisiones de Supabase. Volver a ejecutar este archivo no sobrescribe cambios posteriores del catálogo.
+
+Las migraciones anteriores deben ejecutarse antes de esta. No reinstalarlas por encima del nuevo contrato. Las catorce migraciones que faltaban localmente se recuperaron de Git sin cambios, según lo autorizado. No se modificó el Supabase remoto ni se publicó el sitio en esta intervención.
+
+## Operación en mostrador
+
+- **Combos NATGOLD** es la categoría inicial. Plus, Premium y VIP aparecen en ese orden, con precio, inclusiones y elecciones en sus propias tarjetas. Los productos y extras frecuentes permanecen debajo.
+- Cliente y barbero comparten una fila compacta. La búsqueda admite nombre o celular; **Venta ocasional** es una elección explícita y el alta de cliente conserva el carrito. Se muestran únicamente profesionales reales del catálogo.
+- El tipo de corte se elige dentro del combo: Classic Men, Fade, Taper, Mullet o Tijera. Cambiar la técnica o la bebida no cambia su tarifa. No se genera otro cobro ni otra comisión por cada componente incluido.
+- Plus exige corte y bebida. Premium añade la elección de barba o cejas. VIP incluye los servicios de su ficha y requiere marcar limpieza facial y masaje de cinco minutos. Las tarjetas no dan por realizadas esas elecciones antes de que las confirme el operador.
+- Las sugerencias calculan la diferencia con las tarifas actuales y las unidades ya incluidas. La mejora de un combo cerrado sustituye su línea y conserva cantidades, profesional y elecciones compatibles. Si faltan elecciones del destino, su tarjeta queda marcada para completarlas antes del cobro.
+- Cuando una composición de destino excluye una elección anterior, se informa cuál se perdería y se pide confirmar el cambio. El VIP del documento no enumera la barba/cejas de Premium: no se concede esa inclusión automáticamente.
+- Un artículo cubierto por el combo muestra un aviso al intentar agregarlo aparte. Solo una unidad adicional de pago explícita permite cobrarlo otra vez. El servidor aplica la misma regla.
+
+Los servicios individuales conservan sus tarifas fijas, variables o desde un mínimo. Los combos comerciales tienen precio cerrado también para administración: su tarifa se cambia en Configuración, no editando el cobro ni aplicando una promoción de otro importe. Los precios particulares de un barbero no alteran ese paquete.
+
+## Cobro y seguimiento
+
+La guía **Artículos → Detalles → Cobro** permanece activa. Al pulsar **Cobrar y registrar / F9** con datos incompletos, la caja dirige al campo y muestra una explicación en dorado. Una venta incompleta no envía una solicitud de registro.
+
+El resumen conserva cantidades, corte, complementos, bebida, inclusiones, subtotales, descuentos, propina y reparto. El efectivo exige importe recibido y calcula cambio; los accesos rápidos destacan una denominación suficiente. Tarjeta, transferencia y otro mantienen sus referencias. **Otro** sigue siendo un único método de registro; no se simula un pago mixto.
+
+El cobro confirmado muestra su recibo dentro del resumen durante **3 segundos**, con una barra de cierre. Pasar el puntero o enfocar sus acciones pausa el tiempo. **Conservar recibo** lo mantiene abierto. **Último recibo** permite consultarlo después del cierre, imprimirlo o ver el detalle sin repetir la venta. El cierre automático solo se activa cuando está instalado el nuevo catálogo; las instalaciones anteriores mantienen su confirmación persistente.
+
+El contador avanza mientras el panel está activo y visible; abrir el detalle pausa el cierre. La impresión contiene el tipo de corte y las inclusiones realmente guardadas. El recibo no constituye una factura fiscal. El componente «Agendamiento» del VIP es un detalle del paquete, no implementa una agenda de disponibilidad.
+
+| Atajo | Acción |
+| --- | --- |
+| F1 | Nueva venta |
+| F2 | Buscar o cambiar cliente |
+| F3 | Seleccionar barbero |
+| F4 | Buscar servicio o producto |
+| F7 | Imprimir el recibo abierto |
+| F8 | Guardar borrador |
+| F9 | Revisar pendientes o registrar una venta válida |
+
+## Integridad y configuración
+
+`complete_sale` continúa siendo la única entrada pública de cobro. La orden, sus líneas, las elecciones, la propina y sus destinatarios se guardan en la misma transacción. Una validación fallida no deja una orden huérfana.
+
+La migración añade `combo_tier` al catálogo, valida el precio cerrado y exige una selección de técnica válida. Las elecciones se guardan como `combo_details`, con el nombre del grupo y referencias de catálogo. Las confirmaciones históricas conservan su composición e importe originales; un reintento pendiente previo a la migración sigue resolviendo el registro existente.
+
+El editor de composición conserva el control de concurrencia y no permite eliminar el grupo de corte de un paquete cerrado. Una técnica como Tijera puede tener inclusiones propias cuando se vende individualmente; elegirla dentro de Plus no expande esas inclusiones ni cambia la tarifa del paquete. Los demás componentes siguen usando referencias simples, sin combos anidados.
+
+## Verificación
+
+Pasaron 871 comprobaciones locales: 557 de SQL y modelos y 314 de navegador, además de TypeScript y la compilación de producción. La suite nueva de combos verifica 25 casos y la interfaz avanzada suma 93, con RPC de PostgreSQL real aislado.
+
+Las pruebas cubren precio cerrado por rol, tarifa particular del barbero, selecciones obligatorias, elección del corte, componentes duplicados, extras explícitos, ausencia de órdenes huérfanas, recuperación histórica, edición de composición y repetición de la migración. Los recorridos de navegador comprueban tarjetas, mejoras sin duplicación, propinas, ayudas de cobro, cambio, cierre de tres segundos, recuperación e impresión del recibo y presentación móvil.
+
+Ejecutar `npm test`, `npm run test:ui` y `npm run build`. Las pruebas usan PostgreSQL aislado y no se conectan al Supabase publicado. Las capturas del rediseño se generan en `.test-artifacts/pos-combos-desktop.png` y `.test-artifacts/pos-combos-mobile.png`.

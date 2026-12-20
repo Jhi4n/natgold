@@ -5,7 +5,7 @@ import type { Channel, Client, Payment } from './operations';
 
 export const posCategories = { combos:'Combos NATGOLD', cuts:'Cortes', beard:'Barba y cejas', treatments:'Tratamientos', extras:'Extras', drinks:'Bebidas', snacks:'Snacks', other:'Otros productos' } as const;
 export type PosCategory = keyof typeof posCategories;
-export type ComboComponent = { key:string; label:string; catalog_id?:number | null };
+export type ComboComponent = { key:string; label:string; catalog_id?:number | null;group_label?:string };
 export type ComboDefinition = { included:ComboComponent[]; groups:{key:string;label:string;options:ComboComponent[]}[] };
 export type PosItem = CatalogService & { pos_category?:PosCategory; price_mode?:'fixed'|'manual'|'from'; reference_price?:number|null;
   minimum_price?:number|null; combo_definition?:ComboDefinition|null; pos_featured?:boolean; pos_note?:string|null; frequency?:number;pos_key?:string;seller_required?:boolean };

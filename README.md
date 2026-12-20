@@ -1,5 +1,7 @@
 # NATGOLD — The Art of the Cut
 
+El POS incorpora [venta prioritaria de combos](REDISENO-POS-COMBOS.md), selección del corte incluido, mejoras entre paquetes y confirmación con cierre automático. Sobre la operación avanzada, se activa con `panel-pos-combos.sql` y el frontend actualizado.
+
 La actualización administrativa del 19/12/2026 está documentada en [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md): instalación ordenada, reparto de propinas, pagos parciales, consolidación de clientes y recuperación de ventas. Requiere ejecutar las tres migraciones nuevas y publicar el frontend.
 
 NATGOLD BARBERSHOP es la unidad operativa de NATGOLD. El sitio acompaña a una barbería en Guayaquil, Ecuador. Sus objetivos son captar clientes, facilitar visitas y citas, y fortalecer la presencia local en Google y Maps.

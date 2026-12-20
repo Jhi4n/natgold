@@ -4,7 +4,7 @@ import type { Barber, Channel, DateRange, Payment, Sale, Service } from './opera
 export type CatalogService = Service & { price: number | null; active: boolean; duration_minutes: number;
   item_kind?: 'service' | 'product'; product_commission_percent?: number | null;
   pos_category?:'combos'|'cuts'|'beard'|'treatments'|'extras'|'drinks'|'snacks'|'other';price_mode?:'fixed'|'manual'|'from';
-  reference_price?:number|null;minimum_price?:number|null;pos_featured?:boolean;pos_note?:string|null };
+  reference_price?:number|null;minimum_price?:number|null;pos_featured?:boolean;pos_note?:string|null;combo_tier?:number|null };
 export type CatalogBarber = Barber & { photo_url: string | null; service_prices: Record<number, number> };
 export type ServiceDraft = Omit<CatalogService, 'id'> & { id: number | null };
 export type BarberDraft = Omit<CatalogBarber, 'created_at'>;
@@ -12,7 +12,7 @@ export type OrderChannel = Channel | 'tiktok' | 'regular';
 export type SaleLine = Sale & {
   order_id: string | null; line_number: number | null; list_price: number | null; discount_amount: number | null;
   item_kind?: 'service' | 'product';
-  combo_details?: {included:{key:string;label:string;catalog_id?:number|null}[];choices:Record<string,string>}|null;
+  combo_details?: {included:{key:string;label:string;catalog_id?:number|null;group_label?:string}[];choices:Record<string,string>}|null;
   item_note?:string|null; as_extra?:boolean;
 };
 export type SaleOrder = {

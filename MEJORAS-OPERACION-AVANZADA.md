@@ -12,6 +12,8 @@ Sobre la instalación existente, con `panel-caja-rapida.sql` y sus dependencias 
 
 Después, publicar el frontend actualizado y recargar las sesiones abiertas. Ejecutar SQL por sí solo no cambia la pantalla del sitio publicado. En esta intervención no se modificó Supabase remoto ni se publicó el frontend.
 
+Para el rediseño comercial posterior, continuar con [panel-pos-combos.sql](panel-pos-combos.sql) y [la guía de venta por combos](REDISENO-POS-COMBOS.md). Esa migración se aplica después de estas tres y configura precio cerrado y tipo de corte incluido para Plus, Premium y VIP.
+
 Cada archivo utiliza una transacción y admite repetición. La suite comprueba su instalación repetida y la conservación de ventas, pagos y créditos. **No ejecutar las migraciones antiguas después de estas tres**: las anteriores contienen definiciones y permisos de otra versión. Las importaciones históricas que dependan de los escritores antiguos deben ejecutarse antes de esta actualización; una integración nueva debe usar el contrato actual.
 
 Comprobación desde SQL Editor, con la cuenta de administración de la base:
@@ -94,7 +96,7 @@ El editor de composición permite vincular componentes a artículos simples del 
 
 ## Verificación
 
-Se comprobaron 814 casos locales: panel SQL 298, importación histórica 41, POS SQL 82, sugerencias 21, validación 31, operación avanzada SQL 59, interfaz general 109, interfaz POS 112 e interfaz avanzada 61. Las pruebas avanzadas de navegador usan RPC de PostgreSQL real aislado y una cuenta Administrador; la suite SQL también verifica superadministrador, recepción, barbero y anónimo. La interfaz incluye cancelar el carrito con confirmación, conservarlo al rechazar la cancelación y limpiar propinas y efectivo incluso sin artículos; un cobro incierto sigue requiriendo resolución. La guía dinámica de venta se verifica desde el catálogo hasta el cobro, con foco en los datos pendientes, cliente opcional, reparto de propinas, pago sin efectivo, adaptación móvil, reinicio y confirmación real del servidor.
+Se comprobaron 871 casos locales: panel SQL 298, importación histórica 41, POS SQL 82, sugerencias 21, validación 31, operación avanzada SQL 59, combos SQL 25, interfaz general 109, interfaz POS 112 e interfaz avanzada 93. Las pruebas avanzadas de navegador usan RPC de PostgreSQL real aislado y una cuenta Administrador; la suite SQL también verifica superadministrador, recepción, barbero y anónimo. La interfaz incluye cancelar el carrito con confirmación, conservarlo al rechazar la cancelación y limpiar propinas y efectivo incluso sin artículos; un cobro incierto sigue requiriendo resolución. La guía dinámica de venta se verifica desde el catálogo hasta el cobro, con foco en los datos pendientes, cliente opcional, reparto de propinas, pago sin efectivo, adaptación móvil, reinicio y confirmación real del servidor. El rediseño añade selección de técnica dentro del combo, mejoras sin duplicación, cierre pausado de tres segundos y reapertura e impresión del último recibo.
 
 Los escenarios nuevos incluyen reparto entre empleados, conservación de cliente al cancelar F2, recuperación de efectivo y propinas tras recargar, pérdida de sesión del navegador, toma de una venta desde otra pestaña, pérdida de respuestas, cancelación de identificadores ausentes, impresión, pagos parciales, anulación con dinero entregado, páginas posteriores, consolidación y edición de combos. TypeScript y la compilación de producción con 15 páginas públicas y 404 pasaron. Los artefactos de prueba se generan dentro de `.test-artifacts/`.
 
@@ -102,6 +104,6 @@ Comandos habituales: `npm test`, `npm run test:ui` y `npm run build`. Las prueba
 
 ## Alcance posterior
 
-Se mantienen los precios variables solicitados y el bloqueo semanal/mensual del paquete diario. No se cambia ese derecho comercial al mejorar la operación interna.
+Los servicios individuales mantienen sus precios variables y el paquete diario conserva su bloqueo semanal/mensual. El rediseño comercial posterior establece precios cerrados para los tres combos, conservando los importes históricos.
 
 Quedan para otra fase: sincronización del catálogo público con el administrativo (M01), inventario real, agenda, apertura/arqueo/cierre de caja, conciliación bancaria automática, anticipos salariales, devoluciones parciales, contabilidad de gastos y utilidad neta. Las propinas anteriores sin destinatario requieren una revisión específica; esta actualización las señala y no inventa su distribución.
