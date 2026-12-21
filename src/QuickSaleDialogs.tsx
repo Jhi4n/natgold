@@ -11,6 +11,7 @@ import type { CartLine, PosItem, SaleDraft } from './quickSaleApi';
 import { configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
 import { upgradeContents } from './quickSaleSuggestions';
 import {readSavedSales} from './quickSaleApi';
+import {clientProfileError,readClientProfile} from './clientProfileApi';
 
 export function PosDialog({ title,children,onClose,busy=false,wide=false }: {title:string;children:ReactNode;onClose:()=>void;busy?:boolean;wide?:boolean}) {
   const ref=useRef<HTMLDialogElement>(null);
@@ -20,8 +21,12 @@ export function PosDialog({ title,children,onClose,busy=false,wide=false }: {tit
     <div className="quick-section-head"><h2>{title}</h2><button type="button" className="quick-icon-button" disabled={busy} aria-label="Cerrar ventana" onClick={onClose}><X size={20}/></button></div>{children}
   </dialog>;
 }
-export function QuickCustomerDialog({ channel,onSaved,onClose }: {channel:Channel;onSaved:(client:Client)=>void;onClose:()=>void}) {
-  return <PosDialog title="Nuevo cliente" onClose={onClose}><ClientEditor compact channel={channel} onSaved={onSaved} onCancel={onClose}/></PosDialog>;
+export function QuickCustomerDialog({client,channel,onSaved,onClose,onSkip}:{client?:Client;channel:Channel;onSaved:(client:Client)=>void;onClose:()=>void;onSkip:()=>void}) {
+  const [current,setCurrent]=useState<Client|null>(null);const [error,setError]=useState('');const [attempt,setAttempt]=useState(0);const [busy,setBusy]=useState(false);
+  useEffect(()=>{if(!client)return;let active=true;readClientProfile(client.id).then(value=>{if(active){setCurrent(value);setError(value?'':'La ficha ya no está disponible. Busca su versión vigente.');}}).catch(e=>{if(active)setError(clientProfileError(e));});return()=>{active=false;};},[client?.id,attempt]);
+  return <PosDialog title={client?'Editar cliente de la venta':'Nuevo cliente'} onClose={onClose} busy={busy}>
+    {error?<div className="ops-stack"><p role="alert" className="ops-error">{error}</p><button className="ops-button" onClick={()=>setAttempt(n=>n+1)}>Volver a consultar ficha</button></div>:client&&!current?<p role="status">Consultando ficha actual…</p>:
+      <ClientEditor compact client={current??undefined} channel={channel} onSaved={onSaved} onCancel={client?onClose:onSkip} onBusyChange={setBusy}/>}</PosDialog>;
 }
 export function ConfigureItemDialog({ item,existing,barber,owner,offers,upgrade,onSave,onClose }: {
   item:PosItem;existing?:CartLine;barber?:CatalogBarber;owner:boolean;offers:Offer[];onSave:(amount:string,choices:Record<string,string>,note:string,promotionId:string)=>void;onClose:()=>void;

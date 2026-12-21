@@ -24,6 +24,7 @@ import type { CheckoutIssue } from './quickSaleValidation';
 import {usePosRecovery} from './posRecovery';
 import type {RecoveredSale} from './posRecovery';
 import './quick-sale.css';
+import {ClientEnrichmentSuggestion,ClientWelcome} from './ClientProfile';
 
 type PendingCheckout={id:string;checkout:PosCheckout;snapshot:SaleDraftPayload};
 const categoryIcons={combos:Sparkles,cuts:Scissors,beard:UserRound,treatments:Sparkles,extras:Plus,drinks:Coffee,snacks:Package,other:Package};
@@ -57,7 +58,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [highlightedIssue,setHighlightedIssue]=useState<string|null>(null);
   const [offers,setOffers]=useState<Offer[]>([]);const [clientHistory,setClientHistory]=useState<ClientHistory|null>(null);
   const [busy,setBusy]=useState(false);const saving=useRef(false);
-  const [customerDialog,setCustomerDialog]=useState(false);const [configured,setConfigured]=useState<{item:PosItem;line?:CartLine;replace?:string;extra?:boolean;choices?:Record<string,string>}|null>(null);
+  const [customerDialog,setCustomerDialog]=useState<'new'|'edit'|null>(null);const [configured,setConfigured]=useState<{item:PosItem;line?:CartLine;replace?:string;extra?:boolean;choices?:Record<string,string>}|null>(null);
   const [choosingClient,setChoosingClient]=useState(false);const [reassigning,setReassigning]=useState(false);
   const [resolvingAttempt,setResolvingAttempt]=useState(false);
   const [cancellingSale,setCancellingSale]=useState(false);
@@ -263,7 +264,9 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       </div>
       <div className="ops-actions">{client&&<button type="button" className="ops-button" disabled={locked} onClick={chooseClient}>Cambiar cliente <kbd>F2</kbd></button>}
         <button type="button" className="ops-button" disabled={locked} aria-pressed={!client} onClick={()=>{setClient(null);setGold(false);}}>Venta ocasional</button>
-        <button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog(true)}><Plus size={13}/>Nuevo cliente</button></div>
+        {client&&<button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('edit')}>Editar ficha</button>}
+        <button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('new')}><Plus size={13}/>Nuevo cliente</button></div>
+      {client&&<div hidden={locked}><ClientEnrichmentSuggestion key={client.id} client={client} revision={revision} onEdit={()=>setCustomerDialog('edit')}/><details><summary>Contacto manual autorizado</summary><ClientWelcome client={client}/></details></div>}
     </section>
     <section className="quick-surface quick-barbers" aria-label="Barbero responsable"><h2 className="quick-selector-label">Barbero asignado <kbd>F3</kbd></h2>
       <div role="group" aria-label="Barberos activos">{barbers.map(barber=><button type="button" key={barber.id} disabled={locked} aria-pressed={barberId===barber.id} onClick={()=>selectBarber(barber.id)}>
@@ -320,7 +323,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     <button type="button" className="quick-mobile-total" data-receipt={receipt?true:undefined} data-voided={receipt?.voided_at?true:undefined} onClick={()=>{setCartOpen(true);requestAnimationFrame(()=>cartRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));}}>
       {receipt?(receipt.voided_at?<X size={20}/>:<CheckCircle2 size={20}/>):<ShoppingCart size={20}/>}<span>{receipt?(receipt.voided_at?'Ver venta anulada':'Ver recibo de la venta'):`Ver cobro · ${totals.units} artículos`}</span>
       <strong>{formatMoney(receipt?(moneyCents(receipt.amount)+moneyCents(receipt.tip??0))/100:due/100)}</strong></button>
-    {customerDialog&&<QuickCustomerDialog channel={channel} onClose={()=>setCustomerDialog(false)} onSaved={c=>{setClient(c);setGold(false);setCustomerDialog(false);onChanged();}}/>}
+    {customerDialog&&<QuickCustomerDialog client={customerDialog==='edit'?client??undefined:undefined} channel={channel} onClose={()=>setCustomerDialog(null)} onSkip={()=>{setClient(null);setGold(false);setCustomerDialog(null);}} onSaved={c=>{setClient(c);setGold(false);setCustomerDialog(null);onChanged();}}/>}
     {cancellingSale&&<PosDialog title="Cancelar venta" onClose={()=>setCancellingSale(false)}>
       <p>¿Estás seguro de cancelar esta venta? Se limpiarán los artículos, el cliente, la propina y los datos del cobro para empezar de nuevo.</p>
       {activeDraft&&<p>El borrador guardado seguirá disponible.</p>}

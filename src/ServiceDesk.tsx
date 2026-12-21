@@ -14,11 +14,13 @@ import { LoyaltyRewardsForClient } from './LoyaltyRewards';
 import { readPublicGoldCampaign } from './GoldCampaignApi';
 import {
   channels, formatCount, formatMoney, formatSaleDate, getClientHistory,
-  operationError, payments, saveClient, searchClients,
+  operationError, payments, searchClients,
 } from './operations';
 import type { Channel, Client, ClientHistory, Payment } from './operations';
 import { listClientMetrics } from './panelSettings';
 import {panelRpc} from './panelAccess';
+import {ClientEditor,ClientObservedPatterns,ClientWelcome} from './ClientProfile';
+import {clientConsent,consentStates,informationStates,readClientProfile,clientProfileError} from './clientProfileApi';
 import './service-desk.css';
 
 export function ChannelOptions() {
@@ -83,73 +85,7 @@ function ConsolidateClient({target,onSaved,onCancel}:{target:Client;onSaved:(cli
     {error&&<p role="alert" className="ops-error">{error}</p>}<button type="button" className="ops-button" disabled={busy} onClick={onCancel}>Cancelar consolidación</button></section>;
 }
 
-export function ClientEditor({ client, channel, onSaved, onCancel, compact = false }: {
-  client?: Client; channel?: Channel; onSaved: (client: Client) => void; onCancel: () => void; compact?:boolean;
-}) {
-  const id = useRef(client?.id ?? crypto.randomUUID());
-  const saving = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving.current) return;
-    const data = new FormData(event.currentTarget);
-    const field = (name: string) => String(data.get(name) ?? '').trim();
-    const phone = field('phone').replace(/[\s().-]/g, '');
-    const consent = field('consent');
-    if (!field('name') && !phone) {
-      setError('Ingresa el nombre o el celular para crear la ficha.');
-      return;
-    }
-    if (consent === 'yes' && !phone) {
-      setError('Ingresa el celular para guardar el permiso de contacto.');
-      return;
-    }
-    saving.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const saved = await saveClient(id.current, {
-        name: field('name') || null, phone: phone || null, contact_opt_in: consent === '' ? null : consent === 'yes',
-        acquisition_channel: (field('channel') || 'unknown') as Channel,
-        age: field('age') ? Number(field('age')) : null, interest: field('interest') || null,
-      }, client?.updated_at ?? null);
-      onSaved(saved);
-    } catch (error) {
-      setError(operationError(error, 'No se pudo guardar la ficha. Revisa los datos y vuelve a intentar.'));
-    } finally {
-      saving.current = false;
-      setBusy(false);
-    }
-  }
-
-  return <form className="ops-card ops-stack" onSubmit={submit} aria-busy={busy}>
-    <h2>{client ? 'Editar ficha' : 'Nuevo cliente'}</h2>
-    <fieldset className="ops-grid" disabled={busy}>
-      <label>Nombre<input name="name" defaultValue={client?.name ?? ''} maxLength={100} autoComplete="name"/></label>
-      <label>Celular<input name="phone" type="tel" defaultValue={client?.phone ?? ''} maxLength={25} autoComplete="tel"/></label>
-      {!compact && <label>Canal de adquisición<select name="channel" defaultValue={client?.acquisition_channel ?? channel ?? 'unknown'}><ChannelOptions/></select></label>}
-      {!compact && <label>Permiso para enviar promociones<select name="consent" defaultValue={client?.contact_opt_in == null ? '' : client.contact_opt_in ? 'yes' : 'no'}>
-        <option value="">Sin registrar</option><option value="yes">Autorizado por el cliente</option><option value="no">Sin autorización</option>
-      </select></label>}
-    </fieldset>
-    <details open={client?.age != null || !!client?.interest ? true : undefined}>
-      <summary>{compact?'Información adicional (opcional)':'Edad e intereses (opcional)'}</summary>
-      <fieldset className="ops-grid" disabled={busy}>
-        <label>Edad<input name="age" type="number" min="1" max="120" defaultValue={client?.age ?? ''}/></label>
-        <label>Intereses<input name="interest" maxLength={120} defaultValue={client?.interest ?? ''} placeholder="Ej. asesoría de estilo"/></label>
-        {compact && <label>Canal de adquisición<select name="channel" defaultValue={channel??'unknown'}><ChannelOptions/></select></label>}
-        {compact && <label>Permiso para promociones<select name="consent" defaultValue=""><option value="">Sin registrar</option><option value="yes">Autorizado por el cliente</option><option value="no">Sin autorización</option></select></label>}
-      </fieldset>
-    </details>
-    {error && <p className="ops-error" role="alert">{error}</p>}
-    <div className="ops-actions">
-      <button className="admin-primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : compact?'Guardar y continuar venta':'Guardar cliente'}</button>
-      <button className="ops-button" type="button" onClick={onCancel} disabled={busy}>Cancelar</button>
-    </div>
-  </form>;
-}
+export {ClientEditor} from './ClientProfile';
 
 type DraftLine = {
   id: string;
@@ -555,17 +491,24 @@ export function ClientsPage({ owner = false, revision, onChanged, createRequest,
       <section className="ops-card ops-stack" aria-labelledby="ops-client-detail">
         <div className="ops-card-heading"><div><h2 id="ops-client-detail">{clientLabel(selected)}</h2>
           {selected.name && selected.phone && <p>{selected.phone}</p>}</div>
-          <button className="ops-button" type="button" onClick={() => setEditing('edit')}>Editar ficha</button>
+          <button className="ops-button" type="button" onClick={()=>{void readClientProfile(selected.id).then(current=>{if(current){setSelected(current);setEditing('edit');}else setError('La ficha ya no está disponible. Busca su versión vigente.');}).catch(e=>setError(clientProfileError(e)));}}>Editar ficha</button>
           {owner&&<button className="ops-button" type="button" onClick={()=>setConsolidating(true)}>Consolidar duplicado</button>}
         </div>
         <dl className="ops-detail-grid">
           <div><dt>Alta</dt><dd>{formatSaleDate(selected.created_at)}</dd></div>
           <div><dt>Adquisición</dt><dd>{channels[selected.acquisition_channel ?? 'unknown']}</dd></div>
-          <div><dt>Permiso de marketing</dt><dd>{selected.contact_opt_in == null ? 'Sin registrar' : selected.contact_opt_in ? 'Autorizado' : 'Sin autorización'}</dd></div>
+          <div><dt>Permiso de marketing</dt><dd>{consentStates[clientConsent(selected)]}</dd></div>
           {selected.age != null && <div><dt>Edad</dt><dd>{selected.age}</dd></div>}
           {selected.interest && <div><dt>Intereses</dt><dd>{selected.interest}</dd></div>}
+          <div><dt>Celular: estado</dt><dd>{informationStates[selected.field_states?.phone??(selected.phone?'provided':'not_asked')]}</dd></div>
+          <div><dt>Cumpleaños declarado</dt><dd>{selected.birthday??'No registrado'}</dd></div>
+          <div><dt>Sector declarado</dt><dd>{selected.sector??'No registrado'}</dd></div>
+          <div><dt>Frecuencia declarada</dt><dd>{selected.cut_frequency_days?`${selected.cut_frequency_days} días`:'No registrada'}</dd></div>
+          <div><dt>Preferencias declaradas</dt><dd>{selected.preferences??'No registradas'}</dd></div>
         </dl>
       </section>
+      <ClientWelcome key={`welcome-${selected.id}`} client={selected}/>
+      <ClientObservedPatterns clientId={selected.id} revision={revision}/>
       {loyaltyEnabled && <><LoyaltyRewardsForClient key={`rewards-${selected.id}`} clientId={selected.id} revision={revision} onRedeemed={onChanged}/>
         <LoyaltyActivation key={selected.id} clientId={selected.id}/></>}
       <section className="ops-card ops-stack"><h2>Visitas e historial</h2>

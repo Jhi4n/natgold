@@ -15,6 +15,9 @@ export type Client = {
   id: string; name: string | null; phone: string | null; contact_opt_in: boolean | null;
   acquisition_channel: Channel | null; age: number | null; interest: string | null;
   created_at: string; updated_at: string;
+  birthday?:string|null;sector?:string|null;cut_frequency_days?:number|null;preferences?:string|null;preferred_barber_id?:string|null;
+  marketing_consent?:'not_asked'|'authorized'|'rejected'|'revoked';field_states?:Record<string,'provided'|'not_asked'|'declined'|'pending_update'>;
+  consent_recorded_at?:string|null;
 };
 export type ClientInput = Pick<Client, 'name' | 'phone' | 'contact_opt_in' | 'acquisition_channel' | 'age' | 'interest'>;
 export type Barber = { id: string; name: string; active: boolean; commission_percent: number | null; created_at: string };

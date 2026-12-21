@@ -31,7 +31,7 @@ async function prepare(n,viewport,{loseReply=false}={}){
       const call=`public.${name}(${Object.keys(body??{}).map((k,i)=>`${k}=>$${i+1}`).join(',')})`;
       const statement=compositeReturning.has(name)?`select to_jsonb(r) as value from ${call} r`:`select ${call} as value`;
       const result=await sql(statement,args);return setReturning.has(name)?result.rows.map(r=>r.value):result.rows[0]?.value;});
-      if(name==='record_pos_checkout'&&loseReply&&!lost){lost=true;await route.abort('failed');return;}
+      if(name==='complete_sale'&&loseReply&&!lost){lost=true;await route.abort('failed');return;}
       await route.fulfill({json:data??null});
     }catch(e){await route.fulfill({status:400,json:{code:e.code??'TEST',message:e.message,details:e.detail??null}});}
   });
@@ -55,7 +55,7 @@ try{
     create function auth.jwt() returns jsonb language sql stable as $$select nullif(current_setting('request.jwt.claims',true),'')::jsonb$$;
     grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;`);
   for(const file of ['content.sql','visit.sql','reception.sql','mvp.sql','fidelidad.sql','cliente-oro.sql','panel-operaciones.sql','panel-configuracion.sql',
-    'panel-fidelidad.sql','panel-campanas.sql','panel-reportes.sql','panel-basico.sql','panel-oro-canales.sql','panel-equipo.sql','panel-administracion.sql','panel-ventas.sql','panel-caja-rapida.sql'])
+    'panel-fidelidad.sql','panel-campanas.sql','panel-reportes.sql','panel-basico.sql','panel-oro-canales.sql','panel-equipo.sql','panel-administracion.sql','panel-ventas.sql','panel-caja-rapida.sql','panel-operacion-avanzada.sql','panel-pagos-avanzados.sql','panel-clientes-avanzados.sql','panel-clientes-progresivos.sql'])
     await db.exec(await readFile(new URL('../'+file,import.meta.url),'utf8'));
   for(const n of [1,2])await sql('insert into auth.users(id,email) values($1,$2)',[uid(n),`pos${n}@test.invalid`]);
   await sql('insert into public.campaign_owners values($1)',[uid(1)]);await sql('insert into public.reception_staff values($1)',[uid(2)]);
@@ -83,7 +83,7 @@ try{
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     check(await page.getByText('Comisión estimada',{exact:true}).count(),0);
     await page.screenshot({path:'.test-artifacts/quick-sale-desktop.png',fullPage:true});
-    await pay(page,10);const body=calls.find(c=>c.name==='record_pos_checkout').body;check(body.p_lines.length,3);check(body.p_client_id!==null,true);
+    await pay(page,10);const body=calls.find(c=>c.name==='complete_sale').body;check(body.p_lines.length,3);check(body.p_client_id!==null,true);
     check(errors,[]);await context.close();
   }
   {
@@ -92,7 +92,7 @@ try{
     check(await page.locator('.quick-total').textContent(),'Total a cobrar$3,50');check(await page.getByLabel('Cantidad de Café',{exact:true}).textContent(),'2');
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:'.test-artifacts/quick-sale-mobile.png',fullPage:true});await pay(page,5);
-    check(calls.find(c=>c.name==='record_pos_checkout').body.p_lines.every(l=>l.barber_id===null),true,'Product-only checkout does not invent a barber');
+    check(calls.find(c=>c.name==='complete_sale').body.p_lines.every(l=>l.barber_id===null),true,'Product-only checkout does not invent a barber');
     check(errors,[]);await context.close();
   }
   {
@@ -101,7 +101,7 @@ try{
     await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Lavado capilar/}).click();
     await page.getByRole('dialog',{name:'Artículo incluido en el combo'}).getByRole('button',{name:'Volver a la venta'}).click();
     check(await page.locator('.quick-cart-lines > li').count(),1);check(await page.locator('.quick-total').textContent(),'Total a cobrar$8,00');
-    await pay(page,10);check(calls.find(c=>c.name==='record_pos_checkout').body.p_lines.length,1,'Included components never become paid lines');
+    await pay(page,10);check(calls.find(c=>c.name==='complete_sale').body.p_lines.length,1,'Included components never become paid lines');
     check(errors,[]);await context.close();
   }
   {
@@ -126,7 +126,7 @@ try{
     page.on('dialog',dialog=>dialog.accept());await page.reload();await page.getByRole('button',{name:/Reintentar registro/}).waitFor();
     check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),'1','An unconfirmed checkout survives a page reload');
     await page.getByRole('button',{name:/Reintentar registro/}).click();await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();
-    const attempts=calls.filter(c=>c.name==='record_pos_checkout');check(attempts[0].body,attempts[1].body);check(await orderCount(),before+1,'Retry does not charge twice');
+    const attempts=calls.filter(c=>c.name==='complete_sale');check(attempts[0].body,attempts[1].body);check(await orderCount(),before+1,'Retry does not charge twice');
     check(errors,[]);await context.close();
   }
   {
@@ -134,7 +134,7 @@ try{
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();await page.getByRole('button',{name:'Consultar confirmación',exact:true}).click();
     await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();
-    check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(await orderCount(),before+1);check(errors,[]);await context.close();
+    check(calls.filter(c=>c.name==='complete_sale').length,1);check(await orderCount(),before+1);check(errors,[]);await context.close();
   }
   {
     const{page,context,errors,calls}=await prepare(2,{width:1366,height:768});await page.getByRole('button',{name:'Darling',exact:true}).click();
@@ -170,7 +170,7 @@ try{
     check(await page.locator('.quick-cart-lines > li').count(),1,'Upgrade replaces the cut and absorbs the included extras');
     check(await page.locator('.quick-total').textContent(),'Total a cobrar$8,00');
     check(await suggestions.getByRole('button',{name:/Lavado capilar|Café|cejas/i}).count(),0,'Do not recommend components already included in Premium');
-    await pay(page,10);const body=calls.find(c=>c.name==='record_pos_checkout').body;
+    await pay(page,10);const body=calls.find(c=>c.name==='complete_sale').body;
     check(body.p_lines.length,1,'Only the confirmed combo is charged');
     check(Number(await sequential(async()=>{await db.exec('reset role');return value('select sum(commission_amount) as value from public.mvp_sales where order_id=$1',[body.p_id]);})),4,'Changing the next professional preserves Darling on the existing cut');
     check(errors,[]);await context.close();
@@ -187,7 +187,7 @@ try{
     check(await page.locator('.quick-customer').evaluate(e=>e.getBoundingClientRect().top+scrollY),catalogTop,'A confirmation does not move the catalog');
     check(await page.getByRole('button',{name:/^Cobrar y registrar/}).count(),0,'A paid receipt has no charge button');
     await page.clock.install();await page.clock.fastForward(8000);check(await receipt.count(),1,'The receipt does not disappear on a timer');
-    await page.keyboard.press('F9');check(calls.filter(c=>c.name==='record_pos_checkout').length,1,'F9 cannot charge a paid receipt again');
+    await page.keyboard.press('F9');check(calls.filter(c=>c.name==='complete_sale').length,1,'F9 cannot charge a paid receipt again');
     await receipt.getByRole('button',{name:'Ver detalle',exact:true}).click();await page.getByRole('dialog',{name:'Detalle de venta',exact:true}).waitFor();
     await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();check(await receipt.count(),1,'Closing detail preserves the receipt');
     await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Classic Men/}).click();
@@ -205,7 +205,7 @@ try{
   {
     const{page,context,errors,calls}=await prepare(2,mobile);await search(page,'cafe');await add(page,'Café');await page.locator('.quick-mobile-total').click();
     await page.getByRole('group',{name:'Método de pago',exact:true}).getByRole('button',{name:'Tarjeta',exact:true}).click();
-    await page.getByLabel('Propina (USD)',{exact:true}).fill('1');await page.getByLabel('Referencia de pago (opcional)',{exact:true}).fill('PRUEBA-123');
+    await page.getByLabel('Propina (USD)',{exact:true}).fill('1');await page.getByRole('button',{name:'Asignar a empleado',exact:true}).click();await page.getByLabel('Empleado 1',{exact:true}).selectOption({label:'Darling'});await page.getByLabel('Propina 1 (USD)',{exact:true}).fill('1');await page.getByLabel('Referencia de pago (opcional)',{exact:true}).fill('PRUEBA-123');
     await page.getByRole('button',{name:/^Cobrar y registrar/}).click();const receipt=page.getByRole('region',{name:'Venta cobrada',exact:true});await receipt.waitFor();
     check(await receipt.isVisible(),true,'Mobile shows the confirmed receipt instead of hiding the cleared cart');
     check(await receipt.locator('.quick-receipt-total dd').textContent(),'$1,75','The paid total includes the tip');
@@ -217,7 +217,7 @@ try{
     await page.waitForFunction(()=>{const button=document.querySelector('.quick-receipt-actions .admin-primary');return button&&!button.disabled;});
     await page.keyboard.press('F1');check(await receipt.count(),0,'F1 starts a new sale from the receipt');await page.locator('.quick-mobile-total').click();
     check(await page.getByLabel('Propina (USD)',{exact:true}).inputValue(),'');check(await page.getByLabel('Dinero recibido (USD)',{exact:true}).inputValue(),'');
-    check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(errors,[]);await context.close();
+    check(calls.filter(c=>c.name==='complete_sale').length,1);check(errors,[]);await context.close();
   }
   {
     const{page,context,errors}=await prepare(1,desktop);await search(page,'cafe');await add(page,'Café');await pay(page,1);
@@ -235,7 +235,7 @@ try{
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('6');
     check(await page.locator('.quick-cart').getByText('Selecciona un barbero para Lavado capilar.',{exact:true}).count(),1,'Explain the exact blocker inside the sale summary');
     check(await page.getByRole('button',{name:/^Cobrar y registrar/}).getAttribute('data-blocked'),'true');
-    check(calls.filter(c=>c.name==='record_pos_checkout').length,0,'Incomplete sales never reach checkout');
+    check(calls.filter(c=>c.name==='complete_sale').length,0,'Incomplete sales never reach checkout');
     await page.screenshot({path:'.test-artifacts/quick-sale-blocked.png',fullPage:false});
     await page.getByRole('button',{name:'Elegir barbero',exact:true}).click();
     await page.waitForFunction(()=>document.activeElement?.id.startsWith('quick-barber-'));
@@ -255,7 +255,7 @@ try{
     await page.emulateMedia({reducedMotion:'reduce'});
     check(await receipt.locator('.quick-success-ring').evaluate(el=>getComputedStyle(el).animationName),'none','Respect reduced motion preferences');
     check(await receipt.locator('.quick-success-ring').evaluate(el=>getComputedStyle(el).strokeDashoffset),'0px','The success mark remains visible without animation');
-    check(calls.filter(c=>c.name==='record_pos_checkout').length,1);check(errors,[]);await context.close();
+    check(calls.filter(c=>c.name==='complete_sale').length,1);check(errors,[]);await context.close();
   }
   {
     const{page,context,errors,calls}=await prepare(2,desktop);
@@ -266,7 +266,7 @@ try{
     });
     await page.reload();await page.getByRole('button',{name:/Borradores \(/}).click();await page.getByRole('button',{name:'Recuperar venta',exact:true}).last().click();
     await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('11');await page.getByLabel('Barbero para Lavado capilar',{exact:true}).selectOption({label:'Aaron'});
-    await pay(page,11);const body=calls.find(c=>c.name==='record_pos_checkout').body;
+    await pay(page,11);const body=calls.find(c=>c.name==='complete_sale').body;
     check(body.p_lines.map(line=>line.barber_id),[uid(10),uid(11)],'Repairing one missing professional preserves the other professional');
     check(errors,[]);await context.close();
   }

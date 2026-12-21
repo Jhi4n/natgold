@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 export const uid=n=>`60000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
-export async function commercialFixture({legacyExtended=false}={}){
+export async function commercialFixture({legacyExtended=false,progressiveClients=false}={}){
   const db=new PGlite();const sql=(s,args=[])=>db.query(s,args);const value=async(s,args)=>(await sql(s,args)).rows[0]?.value;
   await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;
     create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb,encrypted_password text,recovery_token text);
@@ -12,6 +12,7 @@ export async function commercialFixture({legacyExtended=false}={}){
   const files=['content.sql','visit.sql','reception.sql','mvp.sql','fidelidad.sql','cliente-oro.sql','panel-operaciones.sql','panel-configuracion.sql','panel-fidelidad.sql',
     'panel-campanas.sql','panel-reportes.sql','panel-basico.sql','panel-oro-canales.sql','panel-equipo.sql','panel-administracion.sql','panel-ventas.sql','panel-caja-rapida.sql',
     'panel-operacion-avanzada.sql','panel-pagos-avanzados.sql','panel-clientes-avanzados.sql','panel-pos-combos.sql','panel-modulos-comerciales.sql'];
+  if(progressiveClients)files.push('panel-clientes-progresivos.sql');
   for(const file of files)try{
     if(file==='panel-modulos-comerciales.sql'&&legacyExtended)await db.exec("update public.panel_modules set enabled=true where key='extended_sales_analysis'");
     await db.exec(await readFile(new URL('../../'+file,import.meta.url),'utf8'));

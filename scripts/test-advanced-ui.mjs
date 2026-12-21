@@ -57,7 +57,7 @@ try{
     create function auth.jwt() returns jsonb language sql stable as $$select nullif(current_setting('request.jwt.claims',true),'')::jsonb$$;
     grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;`);
   for(const file of ['content.sql','visit.sql','reception.sql','mvp.sql','fidelidad.sql','cliente-oro.sql','panel-operaciones.sql','panel-configuracion.sql',
-    'panel-fidelidad.sql','panel-campanas.sql','panel-reportes.sql','panel-basico.sql','panel-oro-canales.sql','panel-equipo.sql','panel-administracion.sql','panel-ventas.sql','panel-caja-rapida.sql','panel-operacion-avanzada.sql','panel-pagos-avanzados.sql','panel-clientes-avanzados.sql'])
+    'panel-fidelidad.sql','panel-campanas.sql','panel-reportes.sql','panel-basico.sql','panel-oro-canales.sql','panel-equipo.sql','panel-administracion.sql','panel-ventas.sql','panel-caja-rapida.sql','panel-operacion-avanzada.sql','panel-pagos-avanzados.sql','panel-clientes-avanzados.sql','panel-clientes-progresivos.sql'])
     await db.exec(await readFile(new URL('../'+file,import.meta.url),'utf8'));
   for(const n of [1,2])await sql('insert into auth.users(id,email) values($1,$2)',[uid(n),`pos${n}@test.invalid`]);
   await sql("insert into public.panel_members(user_id,role) values($1,'admin')",[uid(1)]);await sql('insert into public.reception_staff values($1)',[uid(2)]);
