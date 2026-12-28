@@ -54,7 +54,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [tip,setTip]=useState(initial?.tip??'');const [received,setReceived]=useState(pending?.checkout.received==null?recovery.initial?.received??'':String(pending.checkout.received));
   const [tipAllocations,setTipAllocations]=useState<TipAllocation[]>(initial?.tipAllocations??[]);
   const [reference,setReference]=useState(initial?.reference??'');const [note,setNote]=useState(initial?.note??'');
-  const [query,setQuery]=useState('');const [category,setCategory]=useState('frequent');const [message,setMessage]=useState('');const [error,setError]=useState('');
+  const [query,setQuery]=useState('');const [category,setCategory]=useState('combos');const [message,setMessage]=useState('');const [error,setError]=useState('');
   const [inlineComboId,setInlineComboId]=useState<string|null>(null);
   const [highlightedIssue,setHighlightedIssue]=useState<string|null>(null);
   const [offers,setOffers]=useState<Offer[]>([]);const [clientHistory,setClientHistory]=useState<ClientHistory|null>(null);
@@ -126,7 +126,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   },[receipt?.id,active]);
   function clearPending(){setPending(null);try{sessionStorage.removeItem(storageKey);}catch{/* Session storage can be disabled. */}}
   function snapshot():SaleDraftPayload{return {client,barberId,lines,payment,channel,tip,reference,note,tipAllocations};}
-  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('frequent');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
+  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('combos');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
   function recoverSale(entry:RecoveredSale){if(pending)return;requestTransition(()=>{clearSale();recovery.recover(entry);const p=entry.payload;setLines(p.lines);setClient(p.client);setBarberId(p.barberId);setPayment(p.payment);setChannel(p.channel);setTip(p.tip);setReference(p.reference);setNote(p.note);setReceived(entry.received);setTipAllocations(p.tipAllocations??[]);setActiveDraft(entry.draft);setGold(entry.gold);setPending(entry.pending);setMessage('Venta recuperada. Revisa los datos antes de continuar.');});}
   function requestTransition(next:()=>void){if(lines.length||client||tip||note){setTransition(()=>next);}else next();}
   function startNewSale(){requestTransition(()=>{clearSale();requestAnimationFrame(()=>searchRef.current?.focus());});}
@@ -280,7 +280,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     </section></div>
     <section className="quick-surface quick-catalog" aria-label="Catálogo de servicios y productos"><h2 className="quick-sr-only">Catálogo</h2>
       <div className="quick-service-navigation"><h2 className="quick-services-title"><span className="quick-intake-number" aria-hidden="true">3</span>Servicios</h2>
-        <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{registerCategories.map(([key,label])=>{const Icon=key==='frequent'?Star:key==='combos'?Sparkles:key==='services'?Scissors:key==='specials'?Star:Coffee;return <button type="button" key={key} aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Icon size={14} aria-hidden="true"/>{label}</button>;})}</div></div>
+        <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{registerCategories.map(([key,label])=>{const Icon=key==='combos'?Sparkles:key==='services'?Scissors:key==='specials'?Star:Coffee;return <button type="button" key={key} aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Icon size={14} aria-hidden="true"/>{label}</button>;})}</div></div>
       <div className="quick-catalog-heading"><span className="quick-catalog-count">{query?`${visible.length} resultados`:registerCategories.find(([key])=>key===category)?.[1]??posCategories[category as keyof typeof posCategories]}</span>
         <label className="quick-catalog-search"><Search size={14}/><input ref={searchRef} type="search" value={query} disabled={locked}
           onChange={e=>setQuery(e.target.value)} maxLength={100} placeholder="Buscar servicio o producto…" aria-label="Buscar servicio o producto"/><kbd>F4</kbd></label></div>

@@ -85,7 +85,7 @@ try{
   {
     const{page,context,errors,calls}=await prepare(3,'advanced_comissions');await page.getByRole('group',{name:'Catálogo de caja',exact:true}).waitFor();check(await page.locator('.admin-nav-desktop').getByRole('link',{name:'Impulsa tu negocio',exact:true}).count(),0);
     check(calls.some(c=>c.name==='get_commercial_center'||c.name==='get_commercial_platform'),false,'Commercial aliases preserve role restrictions');
-    await page.getByRole('group',{name:'Catálogo de caja',exact:true}).getByRole('button',{name:/^Café/}).click();await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();check(errors,[]);await context.close();
+    await page.getByLabel('Buscar servicio o producto',{exact:true}).fill("Café");await page.getByRole('group',{name:'Catálogo de caja',exact:true}).getByRole('button',{name:/^Café/}).click();await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('1');await page.getByRole('button',{name:/^Cobrar y registrar/}).click();await page.getByRole('region',{name:'Venta cobrada',exact:true}).waitFor();check(errors,[]);await context.close();
   }
   {
     const{page,context,errors}=await prepare(1,'plataforma');const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Solicitudes de contratación',exact:true})}).last();await section.getByRole('button',{name:'Revisar contratación',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Revisar contratación',exact:true});

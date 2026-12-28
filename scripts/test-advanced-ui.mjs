@@ -41,6 +41,7 @@ async function prepare(n,viewport,{loseReply=false,failBefore=''}={}){
   return{page,context,errors,calls};
 }
 async function add(page,name,amount,{drink,finish}={}){
+  if(!await page.locator('.quick-catalog').getByRole('button',{name:new RegExp(name)}).count())await search(page,name);
   await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:new RegExp(name)}).click();
   if(amount!==undefined){const dialog=page.getByRole('dialog');await dialog.getByLabel('Precio aplicado (USD)',{exact:true}).fill(String(amount));
     if(drink)await dialog.getByLabel(drink,{exact:true}).check();if(finish)await dialog.getByLabel(finish,{exact:true}).check();
@@ -207,7 +208,7 @@ try{
   await sequential(async()=>{await db.exec('reset role');await db.exec(await readFile(new URL('../panel-pos-combos.sql',import.meta.url),'utf8'));});
   {
     const{page,context,errors,calls}=await prepare(2,{width:1366,height:900});const before=await orderCount();
-    check(await page.getByRole('button',{name:'Frecuentes',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).click();
+    check(await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).click();
     check(await page.locator('.quick-combo-card h3').allTextContents(),['Corte Plus','Corte Premium','Corte VIP'],'Commercial bundles have a stable order');
     await page.getByRole('button',{name:'Darling',exact:true}).click();const plus=page.getByRole('article',{name:'Corte Plus',exact:true});
     await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();await plus.getByRole('radio',{name:'Classic Men',exact:true}).check();await plus.getByRole('radio',{name:'Café',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();

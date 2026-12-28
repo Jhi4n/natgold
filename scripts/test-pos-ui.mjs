@@ -39,6 +39,7 @@ async function prepare(n,viewport,{loseReply=false}={}){
   return{page,context,errors,calls};
 }
 async function add(page,name,amount,{drink,finish}={}){
+  if(!await page.locator('.quick-catalog').getByRole('button',{name:new RegExp(name)}).count())await search(page,name);
   await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:new RegExp(name)}).click();
   if(amount!==undefined){const dialog=page.getByRole('dialog');await dialog.getByLabel('Precio aplicado (USD)',{exact:true}).fill(String(amount));
     if(drink)await dialog.getByLabel(drink,{exact:true}).check();if(finish)await dialog.getByLabel(finish,{exact:true}).check();
@@ -151,6 +152,7 @@ try{
     await page.getByRole('button',{name:'Disminuir cantidad de Café',exact:true}).click();
     check(await suggestions.count(),0,'Dismissal remains stable for identical cart contents');
     await page.getByRole('button',{name:'Aaron',exact:true}).click();
+    await search(page,'a');
     check(await page.locator('.quick-catalog-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),4,'Four compact columns fit at 1366 px');
     check((await page.locator('.quick-tile').first().boundingBox()).height<105,true,'Catalog cards are compact');
     check((await page.locator('.quick-customer').boundingBox()).height<65,true,'Customer fits in one compact bar');
@@ -190,7 +192,7 @@ try{
     await page.keyboard.press('F9');check(calls.filter(c=>c.name==='complete_sale').length,1,'F9 cannot charge a paid receipt again');
     await receipt.getByRole('button',{name:'Ver detalle',exact:true}).click();await page.getByRole('dialog',{name:'Detalle de venta',exact:true}).waitFor();
     await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();check(await receipt.count(),1,'Closing detail preserves the receipt');
-    await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Classic Men/}).click();
+    await search(page,'Classic Men');await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Classic Men/}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();check(await receipt.count(),1,'Canceling a configured item preserves the receipt');
     await page.screenshot({path:'.test-artifacts/quick-sale-receipt-desktop.png',fullPage:false});
     await receipt.getByRole('button',{name:/^Nueva venta/}).click();check(await receipt.count(),0,'New sale dismisses the receipt');

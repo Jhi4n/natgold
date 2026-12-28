@@ -37,7 +37,7 @@ try{
   await page.getByRole('button',{name:'Transferencia',exact:true}).click();await page.getByLabel('Referencia de pago (opcional)',{exact:true}).fill('Solo datos iniciales');
   await page.reload();await catalog().waitFor();check(await page.getByRole('button',{name:'Sin barbero',exact:true}).getAttribute('aria-pressed'),'true');
   check(await page.getByRole('button',{name:'Transferencia',exact:true}).getAttribute('aria-pressed'),'true','Payment choice survives even before adding an item');check(await page.getByLabel('Referencia de pago (opcional)',{exact:true}).inputValue(),'Solo datos iniciales');
-  await page.getByRole('button',{name:'Efectivo',exact:true}).click();await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('20');await catalog().getByRole('button',{name:'Café',exact:true}).click();
+  await page.getByRole('button',{name:'Efectivo',exact:true}).click();await page.getByLabel('Dinero recibido (USD)',{exact:true}).fill('20');await page.getByRole('button',{name:'Bebidas y snacks',exact:true}).click();await catalog().getByRole('button',{name:'Café',exact:true}).click();
   await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).click();const plus=page.getByRole('article',{name:'Corte Plus',exact:true});await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();
   await plus.getByRole('radio',{name:'Classic Men',exact:true}).check();await plus.getByRole('radio',{name:'Agua',exact:true}).check();
   await page.evaluate(()=>{window.__posNode=document.querySelector('.quick-pos');window.__comboNode=document.querySelector('.quick-combo-card[aria-label="Corte Plus"]');window.__removed=0;window.__loadingSeen=false;

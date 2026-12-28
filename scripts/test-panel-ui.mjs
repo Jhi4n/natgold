@@ -198,7 +198,7 @@ try {
   {
     const { page, context, calls, errors } = await prepare('reception', mobile, { loseFirstResponse: true });
     await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
-    await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Corte de cabello/}).click();
+    await page.getByLabel('Buscar servicio o producto',{exact:true}).fill("Corte de cabello");await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Corte de cabello/}).click();
     await page.locator('.quick-mobile-total').click();await page.getByRole('button',{name:'Exacto',exact:true}).click();
     await page.getByRole('button',{name:/^Cobrar y registrar/}).click();
     await page.getByRole('alert').waitFor();
@@ -485,7 +485,7 @@ try {
   {
     const {page,context,calls,errors}=await prepare('admin',mobile);
     await page.goto('http://127.0.0.1:4179/?panel=1#registrar');
-    await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Pomada/}).click();
+    await page.getByLabel('Buscar servicio o producto',{exact:true}).fill("Pomada");await page.getByRole('group',{name:'Catálogo de caja'}).getByRole('button',{name:/Pomada/}).click();
     await page.locator('.quick-mobile-total').click();
     await page.getByLabel('Propina (USD)',{exact:false}).fill('1');
     check(await page.locator('.desk-total').textContent(),'Total a cobrar$4,00','Checkout separates product value and tip');

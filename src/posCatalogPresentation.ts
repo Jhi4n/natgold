@@ -3,7 +3,7 @@ import type {PosItem} from './quickSaleApi';
 import {categoryOf,comboTier,configuredPrice,normalizeSearch,resolvedMode} from './quickSaleModel';
 import {formatMoney} from './operations';
 
-export const registerCategories=[['frequent','Frecuentes'],['combos','Combos NATGOLD'],['services','Servicios'],['specials','Especiales'],['refreshments','Bebidas y snacks']] as const;
+export const registerCategories=[['combos','Combos NATGOLD'],['services','Servicios'],['specials','Especiales'],['refreshments','Bebidas y snacks']] as const;
 export function inRegisterCategory(item:PosItem,category:string){const group=categoryOf(item);return category==='frequent'||category==='services'&&['cuts','beard','extras'].includes(group)||category==='specials'&&['treatments','other'].includes(group)||category==='refreshments'&&['drinks','snacks'].includes(group)||category===group;}
 export function catalogPrice(item:PosItem,barber?:CatalogBarber){const price=configuredPrice(item,barber);const mode=resolvedMode(item);const reference=price??item.reference_price;
   return reference==null?'Elegir precio':`${mode==='from'?'Desde ':mode==='manual'?'Ref. ':''}${formatMoney(reference)}`;
