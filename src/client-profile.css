@@ -1,2 +1,12 @@
 .client-profile-editor fieldset { min-width:0; }.client-profile-editor .ops-grid>div { min-width:0;display:grid;gap:5px;align-content:start; }.client-profile-editor .client-field-state { font-size:11px;color:#aaa; }.client-field-state select { font-size:11px;padding:5px 8px; }.client-channel-buttons { display:flex;flex-wrap:wrap;gap:5px;margin:7px 0; }.client-channel-buttons .ops-button { font-size:11px;padding:6px 9px; }.client-channel-buttons .ops-button[aria-pressed=true] { background:#3b301a;border-color:#bf944a;color:#f0cb85; }.client-profile-editor details>fieldset { margin-top:12px; }.client-profile-editor>p { font-size:12px;margin:0; }.client-enrichment-suggestion { border:1px solid #64502e;border-radius:8px;padding:10px 12px;background:#292316;font-size:12px; }.client-enrichment-suggestion p { margin:0 0 6px; }.client-manual-welcome { display:grid;gap:6px;font-size:12px; }.client-manual-welcome small { color:#aaa; }.client-manual-welcome .ops-confirm { margin-top:5px; }.client-observed-patterns>div { margin-top:12px; }.client-declared-profile { font-size:12px; }.quick-customer .client-enrichment-suggestion { margin-top:10px; }
 .client-profile-editor .ops-grid { align-items:start; }
+
+/* Caja: controles de captura directa, sin exponer estados técnicos al crear. */
+.client-profile-compact .client-decline { font-size:12px; color:#c5c0b7; min-height:30px; }
+.client-profile-compact input:not([type=checkbox]),.client-profile-compact select { min-height:40px;font-size:14px; }
+.client-profile-compact .client-channel-buttons .ops-button { min-height:36px;font-size:12px;padding:7px 11px; }
+.client-profile-compact > .ops-actions .admin-primary,.client-profile-compact > .ops-actions .ops-button { min-height:42px; }
+.client-search-empty { display:flex;flex-wrap:wrap;gap:6px;align-items:center; }
+.client-search-create { min-height:34px!important;font-size:12px!important;color:#efca84!important; }
+.quick-assignment .quick-customer input { min-height:36px!important;font-size:13px!important; }
+.quick-assignment .quick-customer .ops-actions .ops-button { min-height:34px!important;font-size:12px!important; }
