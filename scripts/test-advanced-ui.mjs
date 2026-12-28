@@ -207,10 +207,10 @@ try{
   await sequential(async()=>{await db.exec('reset role');await db.exec(await readFile(new URL('../panel-pos-combos.sql',import.meta.url),'utf8'));});
   {
     const{page,context,errors,calls}=await prepare(2,{width:1366,height:900});const before=await orderCount();
-    check(await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).getAttribute('aria-pressed'),'true');
+    check(await page.getByRole('button',{name:'Frecuentes',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).click();
     check(await page.locator('.quick-combo-card h3').allTextContents(),['Corte Plus','Corte Premium','Corte VIP'],'Commercial bundles have a stable order');
     await page.getByRole('button',{name:'Darling',exact:true}).click();const plus=page.getByRole('article',{name:'Corte Plus',exact:true});
-    await plus.getByRole('radio',{name:'Classic Men',exact:true}).check();await plus.getByRole('radio',{name:'Café',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();
+    await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();await plus.getByRole('radio',{name:'Classic Men',exact:true}).check();await plus.getByRole('radio',{name:'Café',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();
     check(await page.locator('.quick-total').textContent(),'Total a cobrar$5,00');
     await page.getByRole('group',{name:'Sugerencias para esta venta',exact:true}).getByRole('button',{name:/Mejorar a Corte Premium/}).click();
     check(await page.locator('.quick-cart-lines > li').count(),1,'An upgrade replaces the source instead of duplicating it');check(await page.locator('.quick-total').textContent(),'Total a cobrar$8,00');
@@ -238,9 +238,9 @@ try{
   }
   {
     await sequential(async()=>{await db.exec('reset role');await sql("update public.mvp_services set price=6 where pos_key='corte-plus'");});
-    const{page,context,errors}=await prepare(2,mobile);const plus=page.getByRole('article',{name:'Corte Plus',exact:true});
-    check((await plus.getByRole('button',{name:/^Agregar Corte Plus/}).textContent()).includes('$6,00'),true,'The card price comes from the database');
-    await plus.getByRole('radio',{name:'Mullet',exact:true}).check();await plus.getByRole('radio',{name:'Agua',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();await page.locator('.quick-mobile-total').click();
+    const{page,context,errors}=await prepare(2,mobile);await page.getByRole('button',{name:'Combos NATGOLD',exact:true}).click();const plus=page.getByRole('article',{name:'Corte Plus',exact:true});
+    check((await plus.locator('.quick-featured-copy>strong').textContent()).includes('$6,00'),true,'The card price comes from the database');
+    await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();await plus.getByRole('radio',{name:'Mullet',exact:true}).check();await plus.getByRole('radio',{name:'Agua',exact:true}).check();await plus.getByRole('button',{name:/^Agregar Corte Plus/}).click();await page.locator('.quick-mobile-total').click();
     await page.keyboard.press('F9');const barber=page.getByLabel('Barbero para Corte Plus',{exact:true});await focused(barber);check(await page.locator('.quick-field-help').count(),1,'F9 explains the missing professional on mobile');
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await page.screenshot({path:'.test-artifacts/pos-combos-mobile.png',fullPage:true});check(errors,[]);await context.close();
   }

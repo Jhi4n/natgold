@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpCircle, BadgeCheck, CalendarDays, Check, CheckCircle2, Coffee, FilePenLine, History, Lightbulb, Package, Plus, Scissors, Search, ShoppingCart, Sparkles, Star, UserRound, X } from 'lucide-react';
+import { ArrowUpCircle, BadgeCheck, CalendarDays, Check, CheckCircle2, Coffee, FilePenLine, History, Lightbulb, Plus, Scissors, Search, ShoppingCart, Sparkles, Star, UserRound, X } from 'lucide-react';
 import { ClientSearch, ChannelOptions } from './ServiceDesk';
 import { readContent,offerTime } from './content';
 import type { Offer } from './content';
 import { readPublicGoldCampaign } from './GoldCampaignApi';
-import { getClientHistory,formatMoney,formatSaleDate,operationError } from './operations';
+import { getClientHistory,formatMoney,formatSaleDate,operationError,payments } from './operations';
 import type { Channel,Client,ClientHistory,Payment } from './operations';
 import type { CatalogBarber,SaleOrder } from './commerce';
 import { SaleDetailDrawer } from './SaleDetailDrawer';
@@ -15,7 +15,7 @@ import { ComboShowcase } from './ComboShowcase';
 import {TipDistribution} from './TipDistribution';
 import { posCategories,readPosCatalog,readPosDrafts,readPosRecent,recordPosSale,removePosDraft,savePosDraft,findPosOrder,cancelSaleAttempt } from './quickSaleApi';
 import type { CartLine,PosCatalog,PosCheckout,PosItem,SaleDraft,SaleDraftPayload,TipAllocation } from './quickSaleApi';
-import { cartTotals,categoryOf,comboTier,configuredPrice,includesItem,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
+import { cartTotals,configuredPrice,includesItem,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
 import { saleSuggestions,suggestedPrice,upgradeContents } from './quickSaleSuggestions';
 import type {SaleSuggestion} from './quickSaleSuggestions';
 import { checkoutError,checkoutIssues } from './quickSaleValidation';
@@ -24,9 +24,10 @@ import {usePosRecovery} from './posRecovery';
 import type {RecoveredSale} from './posRecovery';
 import './quick-sale.css';
 import {ClientEnrichmentSuggestion,ClientWelcome} from './ClientProfile';
+import {CatalogItemIcon,QuickCatalogCards} from './QuickCatalogCards';
+import {featuredCatalog,inRegisterCategory,quickExtras,registerCategories} from './posCatalogPresentation';
 
 type PendingCheckout={id:string;checkout:PosCheckout;snapshot:SaleDraftPayload};
-const categoryIcons={combos:Sparkles,cuts:Scissors,beard:UserRound,treatments:Sparkles,extras:Plus,drinks:Coffee,snacks:Package,other:Package};
 const errorText=(e:unknown,fallback:string)=>operationError(e,fallback,'panel-caja-rapida.sql');
 function readPending(key:string):PendingCheckout|null {
   try{const value=JSON.parse(sessionStorage.getItem(key)??'null');
@@ -52,7 +53,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [tip,setTip]=useState(initial?.tip??'');const [received,setReceived]=useState(pending?.checkout.received==null?recovery.initial?.received??'':String(pending.checkout.received));
   const [tipAllocations,setTipAllocations]=useState<TipAllocation[]>(initial?.tipAllocations??[]);
   const [reference,setReference]=useState(initial?.reference??'');const [note,setNote]=useState(initial?.note??'');
-  const [query,setQuery]=useState('');const [category,setCategory]=useState('combos');const [message,setMessage]=useState('');const [error,setError]=useState('');
+  const [query,setQuery]=useState('');const [category,setCategory]=useState('frequent');const [message,setMessage]=useState('');const [error,setError]=useState('');
   const [inlineComboId,setInlineComboId]=useState<string|null>(null);
   const [highlightedIssue,setHighlightedIssue]=useState<string|null>(null);
   const [offers,setOffers]=useState<Offer[]>([]);const [clientHistory,setClientHistory]=useState<ClientHistory|null>(null);
@@ -117,7 +118,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   },[receipt?.id,active]);
   function clearPending(){setPending(null);try{sessionStorage.removeItem(storageKey);}catch{/* Session storage can be disabled. */}}
   function snapshot():SaleDraftPayload{return {client,barberId,lines,payment,channel,tip,reference,note,tipAllocations};}
-  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('combos');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
+  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('frequent');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
   function recoverSale(entry:RecoveredSale){if(pending)return;requestTransition(()=>{clearSale();recovery.recover(entry);const p=entry.payload;setLines(p.lines);setClient(p.client);setBarberId(p.barberId);setPayment(p.payment);setChannel(p.channel);setTip(p.tip);setReference(p.reference);setNote(p.note);setReceived(entry.received);setTipAllocations(p.tipAllocations??[]);setActiveDraft(entry.draft);setGold(entry.gold);setPending(entry.pending);setMessage('Venta recuperada. Revisa los datos antes de continuar.');});}
   function requestTransition(next:()=>void){if(lines.length||client||tip||note){setTransition(()=>next);}else next();}
   function startNewSale(){requestTransition(()=>{clearSale();requestAnimationFrame(()=>searchRef.current?.focus());});}
@@ -226,10 +227,10 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   };window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown);});
 
   const matches=(item:PosItem)=>normalizeSearch(item.name+' '+item.slug).includes(normalizeSearch(query));
-  const comboItems=items.filter(item=>categoryOf(item)==='combos'&&(query?matches(item):category==='combos')).sort((a,b)=>(comboTier(a)||99)-(comboTier(b)||99)||a.name.localeCompare(b.name));
-  const filtered=items.filter(item=>query?matches(item)&&!comboItems.some(combo=>combo.id===item.id):category==='frequent'?true:category==='combos'?categoryOf(item)!=='combos':categoryOf(item)===category);
-  const visible=['combos','frequent'].includes(category)&&!query?[...filtered].sort((a,b)=>(b.frequency??0)-(a.frequency??0)||Number(!!b.pos_featured)-Number(!!a.pos_featured)||a.name.localeCompare(b.name)).slice(0,12):filtered;
-  const availableCategories=Object.entries(posCategories).filter(([key])=>items.some(i=>categoryOf(i)===key));
+  const comboItems=query?[]:featuredCatalog(items,category);
+  const filtered=items.filter(item=>!comboItems.some(combo=>combo.id===item.id)&&(query?matches(item):inRegisterCategory(item,category)));
+  const visible=category==='frequent'&&!query?[...filtered].sort((a,b)=>(b.frequency??0)-(a.frequency??0)||Number(!!b.pos_featured)-Number(!!a.pos_featured)||a.name.localeCompare(b.name)).slice(0,8):filtered;
+  const extras=quickExtras(items);
   const suggestions=saleSuggestions(lines,items,barbers,barberId);
   const suggestionKey=JSON.stringify([barberId,lines,suggestions.map(s=>[s.id,s.cents,s.reference])]);
   const upgradeSource=configured?.replace?lines.find(l=>l.id===configured.replace):undefined;
@@ -269,39 +270,31 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       {barberId&&lines.some(line=>line.barberId!==barberId)&&<div className="quick-barber-default"><button type="button" className="quick-edit-price" disabled={locked} onClick={()=>setReassigning(true)}>Aplicar al carrito existente</button></div>}
     </section></div>
     <section className="quick-surface quick-catalog" aria-label="Catálogo de servicios y productos"><h2 className="quick-sr-only">Catálogo</h2>
-      <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{availableCategories.filter(([key])=>key==='combos').map(([key,label])=><button key={key} type="button" aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Sparkles size={12}/>{label}</button>)}
-        <button type="button" aria-pressed={category==='frequent'&&!query} onClick={()=>{setCategory('frequent');setQuery('');}}><Star size={14}/>Frecuentes</button>
-        {availableCategories.filter(([key])=>key!=='combos').map(([key,label])=>{const Icon=categoryIcons[key as keyof typeof categoryIcons];return <button type="button" key={key} aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Icon size={12}/>{label}</button>;})}</div>
-      <div className="quick-catalog-heading"><span className="quick-catalog-count">{query?`${visible.length} resultados`:category==='frequent'?'Tus accesos rápidos':posCategories[category as keyof typeof posCategories]}</span>
+      <div className="quick-service-navigation"><h2 className="quick-services-title"><span className="quick-intake-number" aria-hidden="true">3</span>Servicios</h2>
+        <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{registerCategories.map(([key,label])=>{const Icon=key==='frequent'?Star:key==='combos'?Sparkles:key==='services'?Scissors:key==='specials'?Star:Coffee;return <button type="button" key={key} aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Icon size={14} aria-hidden="true"/>{label}</button>;})}</div></div>
+      <div className="quick-catalog-heading"><span className="quick-catalog-count">{query?`${visible.length} resultados`:registerCategories.find(([key])=>key===category)?.[1]??posCategories[category as keyof typeof posCategories]}</span>
         <label className="quick-catalog-search"><Search size={14}/><input ref={searchRef} type="search" value={query} disabled={locked}
           onChange={e=>setQuery(e.target.value)} maxLength={100} placeholder="Buscar servicio o producto…" aria-label="Buscar servicio o producto"/><kbd>F4</kbd></label></div>
       <div role="group" aria-label="Catálogo de caja">
       {!loading&&!catalogError&&comboItems.length>0&&<ComboShowcase items={comboItems} barber={barbers.find(person=>person.id===barberId)} disabled={locked} editing={lines.find(line=>line.id===inlineComboId)}
         onConfigure={item=>addItem(item)} onAdd={(item,price,choices,editing)=>putLine(item,price,choices,editing?.note??'','',editing?.asExtra??false,editing?.id)}/>}
-      {!query&&category==='combos'&&<h3 className="quick-selection-title">Selección rápida · Productos y extras</h3>}
       {catalogError?<div><p role="alert" className="ops-error">{catalogError}</p><button className="ops-button" type="button" onClick={()=>setAttempt(n=>n+1)}>Reintentar</button></div>:loading?<p className="quick-empty" role="status">Cargando catálogo…</p>:
-        visible.length?<div className="quick-catalog-grid">{visible.map(item=>{const count=lines.filter(l=>l.serviceId===item.id).reduce((n,l)=>n+l.quantity,0);
-          const price=configuredPrice(item,barbers.find(b=>b.id===barberId));const suggested=suggestedPrice(item,barbers.find(b=>b.id===barberId));
-          const summary=item.combo_definition?[...item.combo_definition.included.map(p=>p.label),...item.combo_definition.groups.map(g=>g.options.map(o=>o.label).join(' / '))].join(' · '):'';
-          return <button type="button" className="quick-tile" key={item.id} disabled={locked} data-selected={count>0?true:undefined} onClick={()=>addItem(item)} title={item.pos_note??item.name}>
-            <strong>{item.name}</strong>{count>0&&<b className="quick-tile-count" aria-label={`${count} en el carrito`}>{count}</b>}
-            {summary&&<small className="quick-tile-summary">{summary}</small>}
-            <span className="quick-tile-footer"><span className="quick-tile-price">{price!=null?formatMoney(price):suggested.cents!=null?`${resolvedMode(item)==='from'?'Desde':'Ref.'} ${formatMoney(suggested.cents/100)}`:'Elegir precio'}</span>
-              {resolvedMode(item)==='manual'&&<small className="quick-variable">Variable</small>}{categoryOf(item)==='combos'&&<small className="quick-combo">Combo</small>}</span>
-          </button>;})}</div>:!comboItems.length&&<p className="quick-empty">{query?'Sin coincidencias. Prueba otro nombre.':'No hay artículos activos en esta categoría.'}</p>}</div>
-      {suggestions.length>0&&dismissedSuggestions!==suggestionKey&&<div className="quick-suggestions" role="group" aria-label="Sugerencias para esta venta"><span><Lightbulb size={14}/>Asistente de venta</span>
+        visible.length?<QuickCatalogCards items={visible} barber={barbers.find(b=>b.id===barberId)} lines={lines} disabled={locked} onAdd={addItem}/>:!comboItems.length&&<p className="quick-empty">{query?'Sin coincidencias. Prueba otro nombre.':'No hay artículos activos en esta categoría.'}</p>}</div>
+      {extras.length>0&&<div className="quick-extras-row" role="group" aria-label="Extras rápidos"><strong><Sparkles size={14} aria-hidden="true"/>Extras rápidos</strong><div>{extras.map(({label,item})=><button type="button" className="ops-button" key={label} disabled={locked} title={item.name} onClick={()=>addItem(item)}><CatalogItemIcon item={item} size={14}/>{label}</button>)}</div></div>}
+      {suggestions.length>0&&dismissedSuggestions!==suggestionKey&&<div className="quick-suggestions" role="group" aria-label="Sugerencias para esta venta"><span className="quick-upsell-heading"><strong><Lightbulb size={14}/>Sugerencias (Upsell rápido)</strong><small>Incrementa el valor de la venta con complementos.</small></span>
         <div>{suggestions.map(suggestion=><button key={suggestion.id} type="button" disabled={locked} onClick={()=>suggestion.kind==='upgrade'?upgradeSale(suggestion):addItem(suggestion.item)}
           title={suggestion.reference?'Precio de referencia; confirma el importe antes de agregar.':undefined}>
-          {suggestion.kind==='upgrade'?<ArrowUpCircle size={13}/>:<Plus size={13}/>}<span>{suggestion.kind==='upgrade'?'Mejorar a':'Agregar'} {suggestion.item.name}</span>
+          {suggestion.kind==='upgrade'?<ArrowUpCircle size={18}/>:<CatalogItemIcon item={suggestion.item} size={20}/>}<span>{suggestion.kind==='upgrade'?'Mejorar a':'Agregar'} {suggestion.item.name}</span>
           <b>{suggestion.cents==null?'Elegir precio':`${suggestion.reference?'Ref. ':''}${suggestion.cents>0?'+':suggestion.cents<0?'Ahorras ':''}${suggestion.cents===0?'Sin aumento':formatMoney(Math.abs(suggestion.cents)/100)}`}</b></button>)}</div>
         <button className="quick-dismiss-suggestions" type="button" aria-label="Ocultar sugerencias de esta venta" onClick={()=>setDismissedSuggestions(suggestionKey)}><X size={14}/></button></div>}
     </section>
     <section className="quick-arrival"><label>Canal de llegada<select value={channel} disabled={locked} onChange={e=>{setChannel(e.target.value as Channel);setGold(false);}}><ChannelOptions/></select></label>
       {canMarkGold&&<label className="ops-check"><input type="checkbox" checked={gold} disabled={locked} onChange={e=>setGold(e.target.checked)}/><BadgeCheck size={16}/>Validar visita para Cliente de Oro</label>}
     </section>
-    <section className="quick-surface quick-recent" ref={recentRef} tabIndex={-1}><div className="quick-section-head"><h2>Ventas recientes de hoy</h2><button type="button" className="ops-button" onClick={()=>setAttempt(n=>n+1)}>Actualizar</button></div>
-      {recentError?<p className="quick-muted">{recentError}</p>:recent.length?<div className="quick-recent-table"><table><thead><tr><th>Hora</th><th>Cliente</th><th>Artículos</th><th>Total</th><th>Estado</th></tr></thead><tbody>{recent.map(order=><tr key={order.id}>
-        <td>{formatSaleDate(order.created_at,order.time_recorded)}</td><td>{order.client_name??(order.client_id?'Cliente registrado':'Ocasional')}</td><td>{order.lines.map(l=>l.service_name).join(', ')}</td><td>{formatMoney(order.amount)}</td>
+    <section className="quick-surface quick-recent" ref={recentRef} tabIndex={-1}><div className="quick-section-head"><h2><History size={16} aria-hidden="true"/>Ventas recientes</h2><div className="ops-actions"><button type="button" className="ops-button" onClick={()=>setAttempt(n=>n+1)}>Actualizar</button><a className="quick-view-sales" href={owner?'#ventas/hoy':'#mi-actividad'}>Ver todas →</a></div></div>
+      {recentError?<p className="quick-muted">{recentError}</p>:recent.length?<div className="quick-recent-table"><table><thead><tr><th>Hora</th><th>Cliente</th><th>Barbero</th><th>Ítems / Servicios</th><th>Método de pago</th><th>Total</th><th>Detalle</th></tr></thead><tbody>{recent.map(order=><tr key={order.id} data-voided={order.voided_at?true:undefined}>
+        <td title={formatSaleDate(order.created_at,order.time_recorded)}>{order.time_recorded===false?'Sin hora':new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(order.created_at))}</td><td>{order.client_name??(order.client_id?'Cliente registrado':'Ocasional')}</td>
+        <td>{[...new Set(order.lines.map(l=>l.barber_name).filter(Boolean))].join(', ')||'Sin barbero'}</td><td>{order.lines.map(l=>l.service_name).join(' + ')}</td><td><span className="quick-payment-tag" data-method={order.payment_method}>{payments[order.payment_method]}</span></td><td><strong>{formatMoney(order.amount)}</strong></td>
         <td><button type="button" className="quick-sale-detail" onClick={()=>setDetail(order)}>{order.voided_at?'Anulada':'Ver cobro'}</button></td></tr>)}</tbody></table></div>:<p className="quick-muted">{owner?'Todavía no hay ventas registradas hoy.':'Todavía no tienes ventas registradas hoy.'}</p>}
     </section></div>
     <aside className={`quick-cart quick-surface${cartOpen||receipt?' quick-cart-open':''}`} ref={cartRef} aria-label="Cobro de la venta">{receipt?<QuickSaleReceipt key={receipt.id} order={receipt} disabled={locked} autoClose={autoReceipt&&active&&!detail} onDismiss={()=>{setReceipt(null);setCartOpen(false);}} onNewSale={startNewSale} onDetail={()=>setDetail(receipt)}/>:<QuickSaleCart lines={lines} items={items} barbers={barbers} owner={owner}

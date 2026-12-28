@@ -71,8 +71,8 @@ export function saleSuggestions(lines:CartLine[],items:PosItem[],barbers:Catalog
       suggestion:{id:`extra:${item.id}`,kind:'extra' as const,item,cents:price.cents,reference:price.reference}}];
   }).sort((a,b)=>b.priority-a.priority||(a.suggestion.cents??Infinity)-(b.suggestion.cents??Infinity)||a.suggestion.item.name.localeCompare(b.suggestion.item.name));
   for(const {suggestion} of extras){
-    // Keep the strip useful: at most one extra from each category, two suggestions in total.
-    if(result.length>=2)break;
+    // At most one extra from each category; every suggestion uses an eligible catalog item.
+    if(result.length>=4)break;
     if(result.some(other=>other.kind==='extra'&&categoryOf(other.item)===categoryOf(suggestion.item)))continue;
     result.push(suggestion);
   }
