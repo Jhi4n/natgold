@@ -31,12 +31,13 @@ function clientLabel(client: Client) {
   return client.name || client.phone || 'Cliente';
 }
 
-export function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabled = false, action,placeholder='Nombre o celular' }: {
-  onSelect: (client: Client) => void; revision?: number; queryOnly?: boolean; disabled?: boolean; action?: ReactNode;placeholder?:string;
+export function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabled = false, action,placeholder='Nombre o celular',onCreate,onQueryChange }: {
+  onSelect: (client: Client) => void; revision?: number; queryOnly?: boolean; disabled?: boolean; action?: ReactNode;placeholder?:string;onCreate?:(query:string)=>void;onQueryChange?:(query:string)=>void;
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resolvedQuery,setResolvedQuery]=useState<string|null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -47,27 +48,30 @@ export function ClientSearch({ onSelect, revision = 0, queryOnly = false, disabl
     const timer = window.setTimeout(() => {
       searchClients(query.trim()).then(rows => { if (current) setResults(rows); })
         .catch(error => { if (current) setError(operationError(error, 'No se pudieron buscar clientes.')); })
-        .finally(() => { if (current) setLoading(false); });
+        .finally(() => { if (current) {setResolvedQuery(query.trim());setLoading(false);} });
     }, 180);
     return () => { current = false; window.clearTimeout(timer); };
   }, [query, revision, queryOnly]);
 
   const showResults = !queryOnly || query.trim().length > 0;
+  const searching=loading||resolvedQuery!==query.trim();
+  const canCreate=!!onCreate&&!!query.trim()&&!searching&&!error&&!results.length;
   return <div className={queryOnly ? 'desk-search' : 'ops-stack'}>
     <div className={queryOnly ? 'desk-search-controls' : undefined}>
       <label className="ops-search"><Search size={18} aria-hidden="true"/>
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+        <input type="search" value={query} onChange={event => {setQuery(event.target.value);onQueryChange?.(event.target.value);}}
+          onKeyDown={event=>{if(event.key==='Enter'&&onCreate){event.preventDefault();if(canCreate)onCreate(query.trim());}}}
           aria-label="Buscar cliente por nombre o celular" placeholder={placeholder} maxLength={100} disabled={disabled}/>
       </label>
       {action}
     </div>
-    {showResults && (loading ? <p className="ops-muted" role="status">Buscando clientes…</p> : error ? <p className="ops-error" role="alert">{error}</p>
+    {showResults && (searching ? <p className="ops-muted" role="status">Buscando clientes…</p> : error ? <p className="ops-error" role="alert">{error}</p>
       : results.length ? <ul className="ops-match-list">{results.map(client => <li key={client.id}>
-        <button type="button" disabled={disabled} onClick={() => { onSelect(client); if (queryOnly) setQuery(''); }}>
+        <button type="button" disabled={disabled} onClick={() => { onSelect(client); if (queryOnly) {setQuery('');onQueryChange?.('');} }}>
           <UserRound size={17} aria-hidden="true"/>
           <span><strong>{clientLabel(client)}</strong>{client.name && client.phone && <small>{client.phone}</small>}</span>
         </button>
-      </li>)}</ul> : <p className="ops-muted">{query ? 'No encontramos coincidencias.' : 'Todavía no hay clientes registrados.'}</p>)}
+      </li>)}</ul> : <div className="client-search-empty"><p className="ops-muted">{query ? 'No encontramos coincidencias.' : 'Todavía no hay clientes registrados.'}</p>{canCreate&&<button type="button" className="ops-button client-search-create" disabled={disabled} onClick={()=>onCreate?.(query.trim())}>Registrar nuevo cliente</button>}</div>)}
   </div>;
 }
 

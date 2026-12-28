@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpCircle, BadgeCheck, CalendarDays, Check, CheckCircle2, Coffee, FilePenLine, History, Lightbulb, Package, Plus, Scissors, Search, ShoppingCart, Sparkles, Star, UserRound, X } from 'lucide-react';
+import { ArrowUpCircle, BadgeCheck, CalendarDays, Check, CheckCircle2, Coffee, FilePenLine, History, Lightbulb, Package, Plus, Scissors, Search, ShoppingCart, Sparkles, Star, UserRound, ArrowLeftRight, Pencil, X } from 'lucide-react';
 import { ClientSearch, ChannelOptions } from './ServiceDesk';
 import { readContent,offerTime } from './content';
 import type { Offer } from './content';
@@ -58,7 +58,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [highlightedIssue,setHighlightedIssue]=useState<string|null>(null);
   const [offers,setOffers]=useState<Offer[]>([]);const [clientHistory,setClientHistory]=useState<ClientHistory|null>(null);
   const [busy,setBusy]=useState(false);const saving=useRef(false);
-  const [customerDialog,setCustomerDialog]=useState<'new'|'edit'|null>(null);const [configured,setConfigured]=useState<{item:PosItem;line?:CartLine;replace?:string;extra?:boolean;choices?:Record<string,string>}|null>(null);
+  const [customerDialog,setCustomerDialog]=useState<'new'|'edit'|null>(null);const [customerQuery,setCustomerQuery]=useState('');const [customerSeed,setCustomerSeed]=useState('');const [customerSearchKey,setCustomerSearchKey]=useState(0);const [configured,setConfigured]=useState<{item:PosItem;line?:CartLine;replace?:string;extra?:boolean;choices?:Record<string,string>}|null>(null);
   const [choosingClient,setChoosingClient]=useState(false);const [reassigning,setReassigning]=useState(false);
   const [resolvingAttempt,setResolvingAttempt]=useState(false);
   const [cancellingSale,setCancellingSale]=useState(false);
@@ -118,7 +118,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   },[receipt?.id,active]);
   function clearPending(){setPending(null);try{sessionStorage.removeItem(storageKey);}catch{/* Session storage can be disabled. */}}
   function snapshot():SaleDraftPayload{return {client,barberId,lines,payment,channel,tip,reference,note,tipAllocations};}
-  function clearSale(){recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('combos');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
+  function clearSale(){resetCustomerSearch();recovery.clear();setLines([]);setClient(null);setTip('');setTipAllocations([]);setReceived('');setReference('');setNote('');setChannel('unknown');setPayment(methods.includes('cash')?'cash':methods[0]??'cash');setGold(false);setError('');setReceipt(null);setInlineComboId(null);setHighlightedIssue(null);setQuery('');setCategory('combos');setActiveDraft(null);draftIdentity.current=null;setCartOpen(false);clearPending();}
   function recoverSale(entry:RecoveredSale){if(pending)return;requestTransition(()=>{clearSale();recovery.recover(entry);const p=entry.payload;setLines(p.lines);setClient(p.client);setBarberId(p.barberId);setPayment(p.payment);setChannel(p.channel);setTip(p.tip);setReference(p.reference);setNote(p.note);setReceived(entry.received);setTipAllocations(p.tipAllocations??[]);setActiveDraft(entry.draft);setGold(entry.gold);setPending(entry.pending);setMessage('Venta recuperada. Revisa los datos antes de continuar.');});}
   function requestTransition(next:()=>void){if(lines.length||client||tip||note){setTransition(()=>next);}else next();}
   function startNewSale(){requestTransition(()=>{clearSale();requestAnimationFrame(()=>searchRef.current?.focus());});}
@@ -126,6 +126,8 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   function confirmSale(order:SaleOrder){clearSale();setReceipt(order);setLastReceipt(order);setAutoReceipt(items.some(item=>item.combo_tier!=null));setMessage('');onChanged();}
   function patchLine(id:string,patch:Partial<CartLine>){if(locked)return;setLines(rows=>rows.map(l=>l.id===id?{...l,...patch}:l));setError('');}
   function selectBarber(id:string){if(locked)return;setBarberId(id);setError('');}
+  function newCustomer(query=''){setCustomerSeed(query.trim());setChoosingClient(false);setCustomerDialog('new');}
+  function resetCustomerSearch(){setCustomerQuery('');setCustomerSeed('');setCustomerSearchKey(k=>k+1);}
   function chooseClient(){if(locked)return;setChoosingClient(true);requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('dialog[aria-label="Elegir cliente"] input')?.focus());}
   function selectLineBarber(line:CartLine,id:string){if(locked)return;patchLine(line.id,{barberId:id});if(!barberId)setBarberId(id);}
   function focusCart(selector:string){setCartOpen(true);requestAnimationFrame(()=>{const target=cartRef.current?.querySelector<HTMLElement>(selector);
@@ -247,7 +249,43 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     {recovery.error&&<p role="alert" className="ops-error">{recovery.error}</p>}
     {recovery.takenOver&&<p role="alert" className="ops-error">Esta venta se abrió en otra pestaña. Continúa allí para evitar sobrescribirla.</p>}
     {!pending&&recovery.otherSales.length>0&&<div className="ops-confirm"><strong>Hay ventas recuperables en este navegador</strong><div className="ops-actions">{recovery.otherSales.map(entry=><button key={entry.id} className="ops-button" type="button" disabled={locked} onClick={()=>recoverSale(entry)}>Recuperar {entry.payload.client?.name??'venta ocasional'} · {formatSaleDate(entry.updatedAt)}</button>)}</div></div>}
-    <div className="quick-layout"><div className="quick-main"><QuickSaleGuide state={{hasItems:lines.length>0,issues,total:due/100,canCheckout,busy,pending:!!pending,confirmed:!!receipt,voided:!!receipt?.voided_at,loading,catalogUnavailable:!catalog?.pos_ready,
+    <div className="quick-layout"><div className="quick-main">
+    <div className="quick-assignment">
+      <section className="quick-customer" ref={customerRef} aria-label="Cliente de la venta">
+        <h2 className="quick-selector-label"><span className="quick-assignment-number" aria-hidden="true">1</span><span>Cliente</span><kbd>F2</kbd></h2>
+        <div className="quick-customer-identity">
+          {client?<div className="quick-selected-client">
+            <span className="quick-client-avatar" aria-hidden="true"><UserRound size={19}/></span>
+            <div className="quick-client-text"><strong>{client.name??'Cliente registrado'}</strong>
+              <div className="quick-client-meta">{client.phone&&<span>{client.phone}</span>}{clientHistory&&<small>{clientHistory.visits} visitas{clientHistory.last_visit&&` · Última: ${formatSaleDate(clientHistory.last_visit,clientHistory.last_visit_time_recorded)}`}</small>}</div>
+            </div>
+          </div>:<ClientSearch key={customerSearchKey} revision={revision} queryOnly disabled={locked} placeholder="Buscar por nombre o celular…" onQueryChange={setCustomerQuery} onCreate={newCustomer} onSelect={c=>{setClient(c);setGold(false);resetCustomerSearch();}}/>}
+        </div>
+        <div className="ops-actions quick-customer-actions">
+          {client&&<button type="button" className="ops-button" disabled={locked} onClick={chooseClient}><ArrowLeftRight size={15} aria-hidden="true"/>Cambiar cliente</button>}
+          <button type="button" className="ops-button quick-customer-occasional" disabled={locked} aria-pressed={!client} onClick={()=>{setClient(null);setGold(false);resetCustomerSearch();}}><UserRound size={16} aria-hidden="true"/>Venta ocasional</button>
+          {client&&<button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('edit')}><Pencil size={14} aria-hidden="true"/>Editar ficha</button>}
+          <button type="button" className="ops-button quick-customer-new" disabled={locked} onClick={()=>newCustomer(client?'':customerQuery)}><Plus size={17} aria-hidden="true"/>Nuevo cliente</button>
+        </div>
+        {client&&<div className="quick-customer-extras" hidden={locked}>
+          <ClientEnrichmentSuggestion key={client.id} client={client} revision={revision} onEdit={()=>setCustomerDialog('edit')}/>
+          <details className="quick-customer-contact"><summary>Contacto manual autorizado</summary><ClientWelcome client={client}/></details>
+        </div>}
+      </section>
+      <section className="quick-barbers" aria-label="Barbero responsable">
+        <h2 className="quick-selector-label"><span className="quick-assignment-number" aria-hidden="true">2</span><span>Barbero</span><kbd>F3</kbd></h2>
+        <div className="quick-barber-picker" role="group" aria-label="Barberos activos">
+          {barbers.map(barber=><button type="button" key={barber.id} disabled={locked} aria-label={barber.name} aria-pressed={barberId===barber.id} className="quick-barber-card" onClick={()=>selectBarber(barber.id)}>
+            <BarberMark key={barber.photo_url??barber.id} barber={barber}/><span className="quick-barber-name">{barber.name}</span>
+            {barberId===barber.id&&<span className="quick-barber-check" aria-hidden="true"><Check size={13}/></span>}
+          </button>)}
+          <button type="button" className="quick-barber-card quick-barber-none" disabled={locked} aria-pressed={!barberId} onClick={()=>selectBarber('')}><UserRound size={19} aria-hidden="true"/><span>Sin barbero</span></button>
+        </div>
+        {!loading&&!barbers.length&&<p className="quick-muted quick-barber-message">Configura un barbero activo para registrar servicios.</p>}
+        <div className="quick-barber-default"><span>Barbero para próximos artículos</span>{barberId&&lines.some(line=>line.barberId!==barberId)&&<button type="button" className="quick-edit-price" disabled={locked} onClick={()=>setReassigning(true)}>Aplicar al carrito existente</button>}</div>
+      </section>
+    </div>
+    <QuickSaleGuide state={{hasItems:lines.length>0,issues,total:due/100,canCheckout,busy,pending:!!pending,confirmed:!!receipt,voided:!!receipt?.voided_at,loading,catalogUnavailable:!catalog?.pos_ready,
       catalogError,blockedReason:recovery.takenOver?'Esta venta está abierta en otra pestaña. Continúa allí.':recovery.error,error}}
       onAction={action=>{if(action.kind==='reload'){setAttempt(n=>n+1);return;}
         if(action.kind==='check'){void checkConfirmation();return;}
@@ -256,25 +294,6 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
         if(action.kind==='browse'){searchRef.current?.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});searchRef.current?.focus({preventScroll:true});}
         else if(action.kind==='issue'&&action.issue)resolveIssue(action.issue);
         else focusCart(action.kind==='checkout'?'#quick-checkout':'#quick-cart-title');}}/>
-    <div className="quick-assignment"><section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta"><h2 className="quick-selector-label">Cliente <kbd>F2</kbd></h2>
-      <div className="quick-customer-identity"><UserRound size={16}/>
-        {client?<div className="quick-selected-client"><span>Cliente:</span><strong>{client.name??'Cliente registrado'}</strong>{client.phone&&<span>{client.phone}</span>}
-          {clientHistory&&<small>{clientHistory.visits} visitas{clientHistory.last_visit&&` · Última: ${formatSaleDate(clientHistory.last_visit,clientHistory.last_visit_time_recorded)}`}</small>}</div>
-          :<ClientSearch revision={revision} queryOnly disabled={locked} placeholder="Buscar nombre o celular…" onSelect={c=>{setClient(c);setGold(false);}}/>}
-      </div>
-      <div className="ops-actions">{client&&<button type="button" className="ops-button" disabled={locked} onClick={chooseClient}>Cambiar cliente <kbd>F2</kbd></button>}
-        <button type="button" className="ops-button" disabled={locked} aria-pressed={!client} onClick={()=>{setClient(null);setGold(false);}}>Venta ocasional</button>
-        {client&&<button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('edit')}>Editar ficha</button>}
-        <button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('new')}><Plus size={13}/>Nuevo cliente</button></div>
-      {client&&<div hidden={locked}><ClientEnrichmentSuggestion key={client.id} client={client} revision={revision} onEdit={()=>setCustomerDialog('edit')}/><details><summary>Contacto manual autorizado</summary><ClientWelcome client={client}/></details></div>}
-    </section>
-    <section className="quick-surface quick-barbers" aria-label="Barbero responsable"><h2 className="quick-selector-label">Barbero asignado <kbd>F3</kbd></h2>
-      <div role="group" aria-label="Barberos activos">{barbers.map(barber=><button type="button" key={barber.id} disabled={locked} aria-pressed={barberId===barber.id} onClick={()=>selectBarber(barber.id)}>
-        <BarberMark key={barber.photo_url??barber.id} barber={barber}/><span>{barber.name}</span>{barberId===barber.id&&<Check size={14}/>}</button>)}
-        <button type="button" disabled={locked} aria-pressed={!barberId} onClick={()=>selectBarber('')}><UserRound size={18}/>Sin barbero</button></div>
-      {!loading&&!barbers.length&&<p className="quick-muted">Configura un barbero activo para registrar servicios.</p>}
-      <div className="quick-barber-default"><span>Barbero para próximos artículos</span>{barberId&&lines.some(line=>line.barberId!==barberId)&&<button type="button" className="quick-edit-price" disabled={locked} onClick={()=>setReassigning(true)}>Aplicar al carrito existente</button>}</div>
-    </section></div>
     <section className="quick-surface quick-catalog" aria-label="Catálogo de servicios y productos"><h2 className="quick-sr-only">Catálogo</h2>
       <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{availableCategories.filter(([key])=>key==='combos').map(([key,label])=><button key={key} type="button" aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Sparkles size={12}/>{label}</button>)}
         <button type="button" aria-pressed={category==='frequent'&&!query} onClick={()=>{setCategory('frequent');setQuery('');}}><Star size={14}/>Frecuentes</button>
@@ -323,7 +342,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     <button type="button" className="quick-mobile-total" data-receipt={receipt?true:undefined} data-voided={receipt?.voided_at?true:undefined} onClick={()=>{setCartOpen(true);requestAnimationFrame(()=>cartRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));}}>
       {receipt?(receipt.voided_at?<X size={20}/>:<CheckCircle2 size={20}/>):<ShoppingCart size={20}/>}<span>{receipt?(receipt.voided_at?'Ver venta anulada':'Ver recibo de la venta'):`Ver cobro · ${totals.units} artículos`}</span>
       <strong>{formatMoney(receipt?(moneyCents(receipt.amount)+moneyCents(receipt.tip??0))/100:due/100)}</strong></button>
-    {customerDialog&&<QuickCustomerDialog client={customerDialog==='edit'?client??undefined:undefined} channel={channel} onClose={()=>setCustomerDialog(null)} onSkip={()=>{setClient(null);setGold(false);setCustomerDialog(null);}} onSaved={c=>{setClient(c);setGold(false);setCustomerDialog(null);onChanged();}}/>}
+    {customerDialog&&<QuickCustomerDialog client={customerDialog==='edit'?client??undefined:undefined} channel={channel} initialQuery={customerDialog==='new'?customerSeed:''} onClose={()=>setCustomerDialog(null)} onSkip={()=>{setClient(null);setGold(false);setCustomerDialog(null);resetCustomerSearch();}} onSaved={c=>{setClient(c);setGold(false);setCustomerDialog(null);resetCustomerSearch();onChanged();}}/>}
     {cancellingSale&&<PosDialog title="Cancelar venta" onClose={()=>setCancellingSale(false)}>
       <p>¿Estás seguro de cancelar esta venta? Se limpiarán los artículos, el cliente, la propina y los datos del cobro para empezar de nuevo.</p>
       {activeDraft&&<p>El borrador guardado seguirá disponible.</p>}
@@ -334,7 +353,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       <p>Esta acción no devuelve dinero al cliente. Comprueba el efectivo o la transferencia antes de preparar otro cobro.</p>
       <div className="ops-actions"><button type="button" className="admin-primary" disabled={busy} onClick={()=>void resolveAttempt()}>Comprobar y resolver intento</button><button type="button" className="ops-button" disabled={busy} onClick={()=>setResolvingAttempt(false)}>Conservar intento</button></div>
     </PosDialog>}
-    {choosingClient&&<PosDialog title="Elegir cliente" onClose={()=>setChoosingClient(false)}><ClientSearch revision={revision} onSelect={next=>{setClient(next);setGold(false);setChoosingClient(false);}}/>
+    {choosingClient&&<PosDialog title="Elegir cliente" onClose={()=>setChoosingClient(false)}><ClientSearch revision={revision} onCreate={newCustomer} onSelect={next=>{setClient(next);setGold(false);setChoosingClient(false);resetCustomerSearch();}}/>
       <div className="ops-actions"><button type="button" className="ops-button" onClick={()=>setChoosingClient(false)}>Conservar cliente actual</button><button type="button" className="ops-button" onClick={()=>{setClient(null);setGold(false);setChoosingClient(false);}}>Usar venta ocasional</button></div></PosDialog>}
     {reassigning&&<PosDialog title="Reasignar artículos" onClose={()=>setReassigning(false)}><p>Todos los artículos pasarán a {barbers.find(b=>b.id===barberId)?.name}. Esto cambia el responsable y las comisiones de esta venta.</p><div className="ops-actions">
       <button type="button" className="admin-primary" onClick={()=>{setLines(rows=>rows.map(line=>({...line,barberId})));setReassigning(false);setError('');}}>Confirmar reasignación</button><button type="button" className="ops-button" onClick={()=>setReassigning(false)}>Conservar asignaciones</button></div></PosDialog>}
