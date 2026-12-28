@@ -67,7 +67,7 @@ try{
   const desktop={width:1680,height:1050},mobile={width:390,height:844};
   {
     const{page,context,errors}=await prepare(1,desktop);await page.getByRole('button',{name:'Darling',exact:true}).click();
-    await add(page,'Corte Plus',5,{drink:'Agua'});check(await page.locator('.quick-total').textContent(),'Total a cobrar$5,00');
+    await page.screenshot({path:'.test-artifacts/quick-registration-header.png',fullPage:true});await add(page,'Corte Plus',5,{drink:'Agua'});check(await page.locator('.quick-total').textContent(),'Total a cobrar$5,00');
     await pay(page,10);check(await page.locator('.quick-receipt-change strong').textContent(),'$5,00');check(await orderCount(),1);
     check(errors,[]);await context.close();
   }
@@ -154,7 +154,7 @@ try{
     check(await page.locator('.quick-catalog-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),4,'Four compact columns fit at 1366 px');
     check((await page.locator('.quick-tile').first().boundingBox()).height<105,true,'Catalog cards are compact');
     check((await page.locator('.quick-customer').boundingBox()).height<65,true,'Customer fits in one compact bar');
-    check((await page.locator('.quick-barbers').boundingBox()).height<65,true,'Barbers fit in one compact bar');
+    check((await page.getByRole('group',{name:'Barberos activos',exact:true}).boundingBox()).height<65,true,'Barber photo cards fit in one compact row');
     check((await page.locator('.quick-checkout').boundingBox()).y+(await page.locator('.quick-checkout').boundingBox()).height<=768,true,'Checkout remains visible on a laptop screen');
     check((await page.locator('.quick-save-actions').boundingBox()).y+(await page.locator('.quick-save-actions').boundingBox()).height<=768,true,'Draft actions also remain visible');
     await page.screenshot({path:'.test-artifacts/quick-sale-compact.png',fullPage:true});

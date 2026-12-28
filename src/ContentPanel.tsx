@@ -231,9 +231,9 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
       <main className="admin-main">
         <header className="admin-topbar">
           <div className={`admin-workspace-brand${current ? '' : ' admin-workspace-brand-visible'}`}><PanelBrand/></div>
-          {current && <div className="admin-page-title" key={active}>
+          {current && active!=='registrar' && <div className="admin-page-title" key={active}>
             {active !== 'inicio' && <span className="admin-page-icon"><current.icon size={31} strokeWidth={1.7} aria-hidden="true"/></span>}
-            <div><h1>{active==='registrar'?'Caja rápida / Registrar venta':current.label}</h1><p>{current.description}</p></div>
+            <div><h1>{current.label}</h1><p>{current.description}</p></div>
           </div>}
           <div className="admin-topbar-actions">
             {owner&&canUse(access,'commercial_center')&&<CommercialNotificationButton revision={revision}/>}

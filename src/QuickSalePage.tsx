@@ -11,7 +11,6 @@ import { SaleDetailDrawer } from './SaleDetailDrawer';
 import { ConfigureItemDialog,DraftsDialog,PosDialog,QuickCustomerDialog } from './QuickSaleDialogs';
 import { QuickSaleCart } from './QuickSaleCart';
 import { QuickSaleReceipt } from './QuickSaleReceipt';
-import { QuickSaleGuide } from './QuickSaleGuide';
 import { ComboShowcase } from './ComboShowcase';
 import {TipDistribution} from './TipDistribution';
 import { posCategories,readPosCatalog,readPosDrafts,readPosRecent,recordPosSale,removePosDraft,savePosDraft,findPosOrder,cancelSaleAttempt } from './quickSaleApi';
@@ -235,8 +234,10 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const suggestionKey=JSON.stringify([barberId,lines,suggestions.map(s=>[s.id,s.cents,s.reference])]);
   const upgradeSource=configured?.replace?lines.find(l=>l.id===configured.replace):undefined;
   const pendingCount=draftTotals.pending??drafts.filter(d=>d.status==='pending').length;const draftCount=draftTotals.draft??drafts.filter(d=>d.status==='draft').length;
-  return <div className="ops quick-pos"><div className="quick-toolbar"><div className="ops-actions">
-    <button type="button" className="ops-button" disabled={locked} onClick={startNewSale}><Plus size={14}/>Nueva venta <kbd>F1</kbd></button>
+  return <div className="ops quick-pos"><div className="quick-toolbar quick-register-header">
+    <div className="quick-register-title"><ShoppingCart size={25} aria-hidden="true"/><div><h1>Caja rápida <span>/</span> Registrar venta</h1><p>Registra una venta en segundos, asigna barbero, servicios y cobra.</p></div></div>
+    <div className="ops-actions" aria-label="Acciones de caja">
+    <button type="button" className="ops-button quick-new-sale" disabled={locked} onClick={startNewSale}><Plus size={14}/>Nueva venta <kbd>F1</kbd></button>
     <button type="button" className="ops-button" disabled={busy||!!pending} onClick={()=>setDraftFilter('pending')}><History size={15}/>Pendientes{pendingCount>0&&` (${pendingCount})`}</button>
     <button type="button" className="ops-button" disabled={busy||!!pending} onClick={()=>setDraftFilter('draft')}><FilePenLine size={15}/>Borradores{draftCount>0&&` (${draftCount})`}</button>
     <button type="button" className="ops-button" onClick={()=>recentRef.current?.scrollIntoView({behavior:'smooth',block:'center'})}><History size={15}/>Historial de hoy</button></div>
@@ -247,33 +248,25 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     {recovery.error&&<p role="alert" className="ops-error">{recovery.error}</p>}
     {recovery.takenOver&&<p role="alert" className="ops-error">Esta venta se abrió en otra pestaña. Continúa allí para evitar sobrescribirla.</p>}
     {!pending&&recovery.otherSales.length>0&&<div className="ops-confirm"><strong>Hay ventas recuperables en este navegador</strong><div className="ops-actions">{recovery.otherSales.map(entry=><button key={entry.id} className="ops-button" type="button" disabled={locked} onClick={()=>recoverSale(entry)}>Recuperar {entry.payload.client?.name??'venta ocasional'} · {formatSaleDate(entry.updatedAt)}</button>)}</div></div>}
-    <div className="quick-layout"><div className="quick-main"><QuickSaleGuide state={{hasItems:lines.length>0,issues,total:due/100,canCheckout,busy,pending:!!pending,confirmed:!!receipt,voided:!!receipt?.voided_at,loading,catalogUnavailable:!catalog?.pos_ready,
-      catalogError,blockedReason:recovery.takenOver?'Esta venta está abierta en otra pestaña. Continúa allí.':recovery.error,error}}
-      onAction={action=>{if(action.kind==='reload'){setAttempt(n=>n+1);return;}
-        if(action.kind==='check'){void checkConfirmation();return;}
-        if(action.kind==='receipt'){focusCart('#quick-receipt-title');return;}
-        if(locked)return;
-        if(action.kind==='browse'){searchRef.current?.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});searchRef.current?.focus({preventScroll:true});}
-        else if(action.kind==='issue'&&action.issue)resolveIssue(action.issue);
-        else focusCart(action.kind==='checkout'?'#quick-checkout':'#quick-cart-title');}}/>
-    <div className="quick-assignment"><section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta"><h2 className="quick-selector-label">Cliente <kbd>F2</kbd></h2>
-      <div className="quick-customer-identity"><UserRound size={16}/>
+    <div className="quick-layout"><div className="quick-main">
+    <div className="quick-assignment quick-intake-panel"><section className="quick-surface quick-customer" ref={customerRef} aria-label="Cliente de la venta"><h2 className="quick-selector-label"><span className="quick-intake-number" aria-hidden="true">1</span>Cliente <kbd>F2</kbd></h2>
+      <div className="quick-customer-identity">
         {client?<div className="quick-selected-client"><span>Cliente:</span><strong>{client.name??'Cliente registrado'}</strong>{client.phone&&<span>{client.phone}</span>}
           {clientHistory&&<small>{clientHistory.visits} visitas{clientHistory.last_visit&&` · Última: ${formatSaleDate(clientHistory.last_visit,clientHistory.last_visit_time_recorded)}`}</small>}</div>
           :<ClientSearch revision={revision} queryOnly disabled={locked} placeholder="Buscar nombre o celular…" onSelect={c=>{setClient(c);setGold(false);}}/>}
       </div>
       <div className="ops-actions">{client&&<button type="button" className="ops-button" disabled={locked} onClick={chooseClient}>Cambiar cliente <kbd>F2</kbd></button>}
-        <button type="button" className="ops-button" disabled={locked} aria-pressed={!client} onClick={()=>{setClient(null);setGold(false);}}>Venta ocasional</button>
+        <button type="button" className="ops-button quick-occasional-client" disabled={locked} aria-pressed={!client} onClick={()=>{setClient(null);setGold(false);}}><UserRound size={14} aria-hidden="true"/>Venta ocasional</button>
         {client&&<button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('edit')}>Editar ficha</button>}
         <button type="button" className="ops-button" disabled={locked} onClick={()=>setCustomerDialog('new')}><Plus size={13}/>Nuevo cliente</button></div>
-      {client&&<div hidden={locked}><ClientEnrichmentSuggestion key={client.id} client={client} revision={revision} onEdit={()=>setCustomerDialog('edit')}/><details><summary>Contacto manual autorizado</summary><ClientWelcome client={client}/></details></div>}
+      {client&&<div className="quick-client-followup" hidden={locked}><ClientEnrichmentSuggestion key={client.id} client={client} revision={revision} onEdit={()=>setCustomerDialog('edit')}/><details><summary>Contacto manual autorizado</summary><ClientWelcome client={client}/></details></div>}
     </section>
-    <section className="quick-surface quick-barbers" aria-label="Barbero responsable"><h2 className="quick-selector-label">Barbero asignado <kbd>F3</kbd></h2>
-      <div role="group" aria-label="Barberos activos">{barbers.map(barber=><button type="button" key={barber.id} disabled={locked} aria-pressed={barberId===barber.id} onClick={()=>selectBarber(barber.id)}>
-        <BarberMark key={barber.photo_url??barber.id} barber={barber}/><span>{barber.name}</span>{barberId===barber.id&&<Check size={14}/>}</button>)}
-        <button type="button" disabled={locked} aria-pressed={!barberId} onClick={()=>selectBarber('')}><UserRound size={18}/>Sin barbero</button></div>
+    <section className="quick-surface quick-barbers" aria-label="Barbero responsable"><h2 className="quick-selector-label"><span className="quick-intake-number" aria-hidden="true">2</span>Barbero <kbd>F3</kbd></h2>
+      <div role="group" aria-label="Barberos activos">{barbers.map(barber=><button type="button" className="quick-barber-card" key={barber.id} aria-label={barber.name} disabled={locked} aria-pressed={barberId===barber.id} onClick={()=>selectBarber(barber.id)}>
+        <BarberMark key={barber.photo_url??barber.id} barber={barber}/><span className="quick-barber-identity"><strong>{barber.name}</strong><small><i aria-hidden="true"/>{barberId===barber.id?'Seleccionado':'Activo'}</small></span>{barberId===barber.id&&<Check className="quick-barber-selected" size={15} aria-hidden="true"/>}</button>)}
+        <button type="button" className="quick-barber-unassigned" disabled={locked} aria-pressed={!barberId} onClick={()=>selectBarber('')}><UserRound size={18} aria-hidden="true"/>Sin barbero</button></div>
       {!loading&&!barbers.length&&<p className="quick-muted">Configura un barbero activo para registrar servicios.</p>}
-      <div className="quick-barber-default"><span>Barbero para próximos artículos</span>{barberId&&lines.some(line=>line.barberId!==barberId)&&<button type="button" className="quick-edit-price" disabled={locked} onClick={()=>setReassigning(true)}>Aplicar al carrito existente</button>}</div>
+      {barberId&&lines.some(line=>line.barberId!==barberId)&&<div className="quick-barber-default"><button type="button" className="quick-edit-price" disabled={locked} onClick={()=>setReassigning(true)}>Aplicar al carrito existente</button></div>}
     </section></div>
     <section className="quick-surface quick-catalog" aria-label="Catálogo de servicios y productos"><h2 className="quick-sr-only">Catálogo</h2>
       <div className="quick-categories" role="group" aria-label="Categorías del catálogo">{availableCategories.filter(([key])=>key==='combos').map(([key,label])=><button key={key} type="button" aria-pressed={category===key&&!query} onClick={()=>{setCategory(key);setQuery('');}}><Sparkles size={12}/>{label}</button>)}
