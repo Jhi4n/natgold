@@ -1,7 +1,7 @@
 import type { CatalogBarber } from './commerce';
 import type { CartLine, PosItem } from './quickSaleApi';
 import { formatMoney, operationError } from './operations';
-import { cartTotals, configuredPrice, includesItem, moneyCents, requiresBarber, resolvedMode, validAmount } from './quickSaleModel';
+import { cartTotals, configuredPrice, includesItem, isPackageCombo, moneyCents, requiresBarber, resolvedMode, validAmount } from './quickSaleModel';
 
 export type CheckoutIssue = { id:string;message:string;lineId?:string;action?:'barber'|'clear_seller'|'edit'|'review'|'quantity'|'received'|'tip'|'payment'|'reload';actionLabel?:string };
 export function checkoutIssues({lines,items,barbers,owner,payment,methods,tip,received,ready,loading,catalogError}: {
@@ -29,7 +29,7 @@ export function checkoutIssues({lines,items,barbers,owner,payment,methods,tip,re
       else if(mode==='from'&&price<(item.minimum_price??item.reference_price??configured??0)&&price!==configured)
         add('minimum',`${name} tiene un mínimo de ${formatMoney(item.minimum_price??item.reference_price??configured??0)}. Revisa su precio.`, 'edit','Corregir precio');
     }
-    for(const group of item.combo_definition?.groups??[])if(!group.options.some(option=>option.key===line.choices[group.key]))
+    for(const group of item.combo_definition?.groups??[])if((!isPackageCombo(item)||Object.hasOwn(line.choices,group.key))&&!group.options.some(option=>option.key===line.choices[group.key]))
       add(`choice:${group.key}`,`Falta seleccionar «${group.label}» en ${name}.`, 'edit','Completar combo');
     if(Object.keys(line.choices).some(key=>!item.combo_definition?.groups.some(group=>group.key===key)))
       add('choice-changed',`Las opciones de ${name} cambiaron. Revisa el artículo antes de cobrar.`, 'edit','Actualizar opciones');

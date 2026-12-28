@@ -15,7 +15,7 @@ import { ComboShowcase } from './ComboShowcase';
 import {TipDistribution} from './TipDistribution';
 import { posCategories,readPosCatalog,readPosDrafts,readPosRecent,recordPosSale,removePosDraft,savePosDraft,findPosOrder,cancelSaleAttempt } from './quickSaleApi';
 import type { CartLine,PosCatalog,PosCheckout,PosItem,SaleDraft,SaleDraftPayload,TipAllocation } from './quickSaleApi';
-import { cartTotals,configuredPrice,includesItem,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
+import { cartTotals,configuredPrice,includesItem,isPackageCombo,moneyCents,normalizeSearch,resolvedMode,validAmount } from './quickSaleModel';
 import { saleSuggestions,suggestedPrice,upgradeContents } from './quickSaleSuggestions';
 import type {SaleSuggestion} from './quickSaleSuggestions';
 import { checkoutError,checkoutIssues } from './quickSaleValidation';
@@ -163,7 +163,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
       return same?rows.map(l=>l.id===same.id?{...l,quantity:l.quantity+1}:l):[...rows,line];});
     setConfigured(null);setInlineComboId(null);setError('');setReceipt(null);setMessage(upgrade?`Mejora aplicada: ${item.name}.`:`${item.name} agregado a la venta.`);
   }
-  function lostUpgradeChoices(suggestion:SaleSuggestion){const source=lines.find(line=>line.id===suggestion.lineId);const original=items.find(item=>item.id===source?.serviceId);
+  function lostUpgradeChoices(suggestion:SaleSuggestion){if(isPackageCombo(suggestion.item))return [];const source=lines.find(line=>line.id===suggestion.lineId);const original=items.find(item=>item.id===source?.serviceId);
     return Object.entries(source?.choices??{}).filter(([key,value])=>!suggestion.item.combo_definition?.groups.some(group=>group.key===key&&group.options.some(option=>option.key===value))).map(([key,value])=>{
       const group=original?.combo_definition?.groups.find(row=>row.key===key);return `${group?.label??key}: ${group?.options.find(option=>option.key===value)?.label??value}`;});
   }
@@ -172,12 +172,12 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     if(suggestion.item.combo_tier==null||price.cents==null||price.reference){setConfigured({item:suggestion.item,replace:source.id,choices:suggestion.choices});return;}
     if(!confirmed&&lostUpgradeChoices(suggestion).length){setUpgradeWarning(suggestion);return;}
     const choices=suggestion.choices??{};putLine(suggestion.item,String(price.cents/100),choices,source.note,'',source.asExtra,source.id,true);
-    if(suggestion.item.combo_definition?.groups.some(group=>!group.options.some(option=>option.key===choices[group.key]))){setCategory('combos');setQuery('');setInlineComboId(source.id);}
+    if(!isPackageCombo(suggestion.item)&&suggestion.item.combo_definition?.groups.some(group=>!group.options.some(option=>option.key===choices[group.key]))){setCategory('combos');setQuery('');setInlineComboId(source.id);}
   }
   function addItem(item:PosItem,extra=false){if(locked)return;
     if(!extra&&lines.some(l=>{const combo=items.find(i=>i.id===l.serviceId);return combo&&includesItem(combo,l.choices,item);})){setIncludedWarning(item);return;}
     const price=configuredPrice(item,barbers.find(b=>b.id===barberId));
-    if(price==null||resolvedMode(item)!=='fixed'||item.combo_definition?.groups.length){setConfigured({item,extra});return;}
+    if(price==null||resolvedMode(item)!=='fixed'||(!isPackageCombo(item)&&item.combo_definition?.groups.length)){setConfigured({item,extra});return;}
     putLine(item,String(price),{},'','',extra);
   }
   async function saveDraft(status:SaleDraft['status']){if(saving.current||!lines.length||pending)return;

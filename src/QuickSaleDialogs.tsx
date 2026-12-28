@@ -8,7 +8,7 @@ import type { CatalogBarber } from './commerce';
 import type { Offer } from './content';
 import { offerTime } from './content';
 import type { CartLine, PosItem, SaleDraft } from './quickSaleApi';
-import { configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
+import { configuredPrice, includedComponents, isPackageCombo, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
 import { upgradeContents } from './quickSaleSuggestions';
 import {readSavedSales} from './quickSaleApi';
 import {clientProfileError,readClientProfile} from './clientProfileApi';
@@ -50,7 +50,7 @@ export function ConfigureItemDialog({ item,existing,barber,owner,offers,upgrade,
     if(!validAmount(applied)){setError('Ingresa un precio válido con hasta dos decimales.');return;}
     if(!owner&&Number(applied)<=0){setError('Un administrador debe autorizar los artículos gratuitos.');return;}
     if(!owner && mode==='from' && Number(applied)<(item.minimum_price??item.reference_price??0) && Number(applied)!==base){setError('El importe debe cubrir el precio mínimo del servicio o coincidir con la tarifa del profesional.');return;}
-    if(item.combo_definition?.groups.some(g=>!g.options.some(o=>o.key===choices[g.key]))){setError('Selecciona los complementos incluidos.');return;}
+    if(!isPackageCombo(item)&&item.combo_definition?.groups.some(g=>!g.options.some(o=>o.key===choices[g.key]))){setError('Selecciona los complementos incluidos.');return;}
     if(promotion&&!offer){setError('La promoción ya no está disponible.');return;}
     onSave(applied,choices,note,promotion);
   }
@@ -66,8 +66,8 @@ export function ConfigureItemDialog({ item,existing,barber,owner,offers,upgrade,
       value={applied} readOnly={!editable||!!offer} required onChange={e=>{setAmount(e.target.value);setError('');}}/></label>
     {base==null && item.reference_price!=null && <div className="quick-reference"><span>{mode==='from'?'Desde':'Referencia del catálogo'}: {formatMoney(item.reference_price)}</span>
       <button type="button" className="ops-button" onClick={()=>setAmount(String(item.reference_price))}>Usar referencia</button></div>}
-    {item.combo_definition?.included.length ? <details className="quick-included" open={!upgrade}><summary>Incluido en el precio</summary><ul>{item.combo_definition.included.map(i=><li key={i.key}>{i.label}</li>)}</ul></details>:null}
-    {item.combo_definition?.groups.map(group=><fieldset className="quick-choice-group" key={group.key}><legend>{group.label}</legend>
+    {item.combo_definition?.included.length ? <details className="quick-included" open={!upgrade}><summary>Incluido en el precio</summary><ul>{(isPackageCombo(item)?includedComponents(item,choices):item.combo_definition.included).map(i=><li key={i.key}>{i.label}</li>)}</ul></details>:null}
+    {!isPackageCombo(item)&&item.combo_definition?.groups.map(group=><fieldset className="quick-choice-group" key={group.key}><legend>{group.label}</legend>
       {group.options.map(option=><label key={option.key}><input type="radio" name={group.key} value={option.key} checked={choices[group.key]===option.key} required
         onChange={()=>{setChoices(v=>({...v,[group.key]:option.key}));setError('');}}/><span>{option.label}</span></label>)}</fieldset>)}
     {validOffers.length>0 && <label>Promoción<select value={promotion} onChange={e=>setPromotion(e.target.value)}><option value="">Sin promoción</option>

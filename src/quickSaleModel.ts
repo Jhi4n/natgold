@@ -22,12 +22,19 @@ export function categoryOf(item:PosItem):PosCategory {
 export function configuredPrice(item:PosItem,barber?:CatalogBarber) { return item.combo_tier!=null?item.price:barber?.service_prices[item.id]??item.price; }
 export function resolvedMode(item:PosItem) { return item.combo_tier!=null?'fixed':item.price_mode??(item.price==null?'manual':'fixed'); }
 export function comboTier(item:PosItem) { return item.combo_tier??({'corte-plus':1,'corte-premium':2,'corte-vip':3}[item.pos_key??item.slug]??0); }
+export function isPackageCombo(item:PosItem) { return item.combo_tier!=null&&item.combo_definition?.selection_mode==='package'; }
 export function includedComponents(item:PosItem,choices:Record<string,string>):ComboComponent[] {
-  return [...(item.combo_definition?.included??[]),...(item.combo_definition?.groups??[]).flatMap(group=>
-    group.options.filter(option=>option.key===choices[group.key]).map(option=>({...option,group_label:group.label})))];
+  return [...(item.combo_definition?.included??[]),...(item.combo_definition?.groups??[]).flatMap<ComboComponent>(group=>{
+    const selected=group.options.find(option=>option.key===choices[group.key]);
+    if(selected)return [{...selected,group_label:group.label,group_key:group.key}];
+    if(!isPackageCombo(item))return [];
+    return [{key:group.key,group_key:group.key,label:group.key==='cut'?'Corte incluido':group.options.length===1?group.options[0].label:
+      `${group.label} (${group.options.map(option=>option.label).join(' o ')})`,
+      catalog_ids:[...new Set(group.options.flatMap(option=>option.catalog_id==null?[]:[option.catalog_id]))].sort((a,b)=>a-b)}];
+  })];
 }
 export function includesItem(combo:PosItem,choices:Record<string,string>,candidate:PosItem) {
-  return includedComponents(combo,choices).some(part=>part.catalog_id===candidate.id);
+  return includedComponents(combo,choices).some(part=>part.catalog_id===candidate.id||part.catalog_ids?.includes(candidate.id));
 }
 export function cartTotals(lines:CartLine[],items:PosItem[],barbers:CatalogBarber[]) {
   let services=0,products=0,commission=0,subtotal=0,units=0;

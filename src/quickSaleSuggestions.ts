@@ -1,6 +1,6 @@
 import type { CatalogBarber } from './commerce';
 import type { CartLine, PosItem } from './quickSaleApi';
-import { categoryOf,comboTier, configuredPrice, includedComponents, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
+import { categoryOf,comboTier, configuredPrice, includedComponents, isPackageCombo, moneyCents, resolvedMode, validAmount } from './quickSaleModel';
 
 export type SaleSuggestion = { id:string;kind:'extra'|'upgrade';item:PosItem;lineId?:string;choices?:Record<string,string>;cents:number|null;reference:boolean };
 export function suggestedPrice(item:PosItem,barber?:CatalogBarber) {
@@ -12,15 +12,15 @@ export function suggestedPrice(item:PosItem,barber?:CatalogBarber) {
 // Removing included units is part of the upgrade preview and its explicit confirmation.
 // Keep intentionally paid extras, other professionals' work and quantities beyond the new combo's allowance.
 export function upgradeContents(lines:CartLine[],items:PosItem[],source:CartLine,target:PosItem,choices:Record<string,string>) {
-  const allowance=new Map<number,number>();
-  for(const component of includedComponents(target,choices))if(component.catalog_id!=null)
-    allowance.set(component.catalog_id,(allowance.get(component.catalog_id)??0)+source.quantity);
+  // Alternatives share one allowance; the source haircut already consumes the included cut.
+  const allowance=includedComponents(target,choices).filter(part=>part.group_key!=='cut').map(part=>({
+    ids:part.catalog_id!=null?[part.catalog_id]:part.catalog_ids??[],remaining:source.quantity}));
   const absorbed:{name:string;quantity:number;cents:number}[]=[];
   const remaining=lines.flatMap(line=>{
     if(line.id===source.id||line.asExtra)return [line];
-    const item=items.find(i=>i.id===line.serviceId);const available=allowance.get(line.serviceId)??0;
+    const item=items.find(i=>i.id===line.serviceId);const budget=allowance.find(part=>part.remaining>0&&part.ids.includes(line.serviceId));const available=budget?.remaining??0;
     if(!item||!available||!validAmount(line.amount)||(item.item_kind!=='product'&&line.barberId!==source.barberId))return [line];
-    const quantity=Math.min(line.quantity,available);allowance.set(item.id,available-quantity);
+    const quantity=Math.min(line.quantity,available);budget!.remaining-=quantity;
     absorbed.push({name:item.name,quantity,cents:moneyCents(Number(line.amount))*quantity});
     return quantity===line.quantity?[]:[{...line,quantity:line.quantity-quantity}];
   });
@@ -35,7 +35,7 @@ export function saleSuggestions(lines:CartLine[],items:PosItem[],barbers:Catalog
   const hasCategory=(category:string)=>selected.some(({item})=>item&&categoryOf(item)===category);
   const hasKey=(key:string)=>selected.some(({item})=>(item?.pos_key??item?.slug)===key)||included.some(part=>part.key===key);
   const available=items.filter(item=>item.active&&!lines.some(line=>line.serviceId===item.id)
-    &&!included.some(part=>part.catalog_id===item.id));
+    &&!included.some(part=>part.catalog_id===item.id||part.catalog_ids?.includes(item.id)));
   const result:SaleSuggestion[]=[];
   const source=selected.find(({line,item})=>item&&validAmount(line.amount)&&!line.promotionId&&!line.asExtra
     &&['classic-men','fade','taper','mullet','corte-tijera','corte-plus','corte-premium'].includes(item.pos_key??item.slug));
@@ -43,7 +43,7 @@ export function saleSuggestions(lines:CartLine[],items:PosItem[],barbers:Catalog
   if(premium&&source){
     const price=suggestedPrice(premium,barbers.find(b=>b.id===source.line.barberId));
     const choices:Record<string,string>={};
-    for(const group of premium.combo_definition?.groups??[]){
+    for(const group of isPackageCombo(premium)?[]:premium.combo_definition?.groups??[]){
       if(group.options.some(option=>option.key===source.line.choices[group.key])){choices[group.key]=source.line.choices[group.key];continue;}
       if(group.key==='cut'){const cut=group.options.find(option=>option.catalog_id===source.item?.id);if(cut){choices[group.key]=cut.key;continue;}}
       const present=group.options.find(option=>option.catalog_id!=null&&selected.some(({line,item})=>line.id!==source.line.id&&!line.asExtra
@@ -61,7 +61,7 @@ export function saleSuggestions(lines:CartLine[],items:PosItem[],barbers:Catalog
     if(hasService){
       if(key==='lavado-capilar'&&!hasKey('wash')&&!hasKey('lavado-capilar')&&(hasCategory('cuts')||hasKey('corte-plus')))priority=100;
       else if(key==='depilacion-cejas'&&!hasKey('brows')&&!hasKey('cejas')&&!hasCategory('beard')&&!hasKey('corte-cejas'))priority=65;
-      else if(category==='drinks'&&!hasCategory('drinks')&&!included.some(part=>['water','coffee','tea'].includes(part.key)))priority=50;
+      else if(category==='drinks'&&!hasCategory('drinks')&&!included.some(part=>part.group_key==='drink'||['water','coffee','tea'].includes(part.key)))priority=50;
       else if(category==='snacks'&&(hasCategory('drinks')||included.some(part=>['coffee','tea'].includes(part.key)))&&!hasCategory('snacks'))priority=30;
     }else if(hasCategory('drinks')&&!hasCategory('snacks')&&category==='snacks')priority=70;
     else if(hasCategory('snacks')&&!hasCategory('drinks')&&category==='drinks')priority=70;

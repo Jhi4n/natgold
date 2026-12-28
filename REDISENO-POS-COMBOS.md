@@ -5,7 +5,20 @@ Rediseño sobre el POS existente, siguiendo el documento de estrategia comercial
 ## Activación
 
 1. Con las migraciones existentes y las tres de [Operación avanzada](MEJORAS-OPERACION-AVANZADA.md) instaladas, ejecutar completo [panel-pos-combos.sql](panel-pos-combos.sql) en Supabase SQL Editor.
-2. Publicar el frontend actualizado y recargar las sesiones abiertas.
+2. Para seleccionar los combos con un clic, ejecutar completo [panel-pos-combos-simples.sql](panel-pos-combos-simples.sql) **al final**, después de las demás actualizaciones ya instaladas. Es la copia para SQL Editor de [la migración generada con Supabase CLI](supabase/migrations/20261228053558_simple_combo_packages.sql); ejecutar solo una de las dos copias. Si el sistema ya está actualizado, únicamente hace falta este SQL nuevo.
+3. Publicar el frontend actualizado y recargar las sesiones abiertas.
+
+### Combos de un clic — 28/12/2026
+
+Plus, Premium y VIP se agregan directamente al carrito con **Agregar**. Sus inclusiones aparecen como información; no se exige elegir técnica, bebida, barba/cejas ni confirmar facial o masaje. El resumen, la edición y el servidor admiten el paquete completo sin elecciones. No se registra una bebida o técnica ficticia. El precio y la composición siguen siendo los configurados en Supabase; esta actualización no cambia esos importes ni las ventas históricas.
+
+Las alternativas conservan sus vínculos de catálogo para detectar cobros duplicados. Cobrar aparte una bebida, corte u otro componente cubierto exige confirmar una unidad adicional de pago. Una mejora puede absorber una bebida por unidad del combo, no todas las alternativas, y conserva los extras pagados y los servicios de otros profesionales. El corte que se sustituye ya consume la inclusión de corte: no se retira otro corte independiente.
+
+Los borradores con elecciones explícitas válidas siguen siendo compatibles, y los recibos anteriores conservan su composición exacta. Los combos sin la marca de paquete mantienen las validaciones originales descritas más abajo. Mientras no se ejecute el nuevo SQL, el frontend conserva la selección anterior para evitar ofrecer un cobro que el servidor rechazaría.
+
+`npm run test:combos` comprueba cobros reales con PostgreSQL local y navegador, seguridad de roles, precio cerrado, propinas, duplicados, mejoras, compatibilidad histórica, recarga y edición. La migración es transaccional, repetible y no concede acceso directo a las funciones internas. No se ha ejecutado en Supabase remoto ni desplegado el frontend desde este cambio.
+
+Verificación de esta actualización: `npm test` (774 comprobaciones), `npm run test:ui` (412 comprobaciones) y compilación de producción correctos. Las 68 comprobaciones nuevas cubren los paquetes simples en PostgreSQL, lógica de caja y navegador; las capturas locales de revisión están en `.test-artifacts/simple-combos-desktop.png` y `.test-artifacts/simple-combos-mobile.png`.
 
 El nuevo SQL es transaccional y se puede repetir. Su carga inicial configura Plus a **$5**, Premium a **$8** y VIP a **$15**, activa VIP y registra Agua mineral a **$0,50** si no existe. Los importes iniciales proceden del documento comercial; React consulta precios, composiciones, profesionales y comisiones de Supabase. Volver a ejecutar este archivo no sobrescribe cambios posteriores del catálogo.
 

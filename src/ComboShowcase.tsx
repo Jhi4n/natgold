@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Check,Crown,Plus} from 'lucide-react';
 import type {CatalogBarber} from './commerce';
 import type {CartLine,PosItem} from './quickSaleApi';
-import {configuredPrice,resolvedMode} from './quickSaleModel';
+import {configuredPrice,includedComponents,isPackageCombo,resolvedMode} from './quickSaleModel';
 import {formatMoney} from './operations';
 import {catalogPhoto,catalogPrice} from './posCatalogPresentation';
 import {CatalogItemIcon} from './QuickCatalogCards';
@@ -12,17 +12,19 @@ function ComboCard({item,barber,disabled,editing,onAdd,onConfigure}:{item:PosIte
   const [choices,setChoices]=useState<Record<string,string>>(editing?.choices??{});const [attempted,setAttempted]=useState(false);const ref=useRef<HTMLElement>(null);
   const [expanded,setExpanded]=useState(!!editing);
   const definition=item.combo_definition;const price=configuredPrice(item,barber);const closed=item.combo_tier!=null&&resolvedMode(item)==='fixed'&&price!=null;
+  const packaged=isPackageCombo(item);
   const missing=definition?.groups.filter(group=>!group.options.some(option=>option.key===choices[group.key]))??[];
   useEffect(()=>{if(editing)ref.current?.querySelector<HTMLElement>('[data-missing=true] input')?.focus();},[editing?.id]);
   function add(){if(disabled)return;if(!closed){onConfigure(item);return;}
-    if(missing.length){setExpanded(true);setAttempted(true);requestAnimationFrame(()=>ref.current?.querySelector<HTMLElement>('[data-missing=true] input')?.focus());return;}
-    onAdd(item,String(price),choices,editing);setAttempted(false);setExpanded(false);
+    if(!packaged&&missing.length){setExpanded(true);setAttempted(true);requestAnimationFrame(()=>ref.current?.querySelector<HTMLElement>('[data-missing=true] input')?.focus());return;}
+    onAdd(item,String(price),packaged?{}:choices,editing);setAttempted(false);setExpanded(false);
   }
   return <article ref={ref} id={`quick-combo-${item.id}`} className="quick-combo-card" aria-label={item.name} data-editing={editing?true:undefined}>
     <div className="quick-featured-summary"><div className="quick-featured-photo">{catalogPhoto(item)?<img src={catalogPhoto(item)!} alt="" loading="lazy"/>:<CatalogItemIcon item={item} size={32}/>}</div>
-    <div className="quick-featured-copy"><h3>{item.combo_tier===3&&<Crown size={12} aria-hidden="true"/>}{item.name}</h3><strong>{catalogPrice(item,barber)}</strong><p>{item.pos_note||definition?.included.slice(0,3).map(part=>part.label).join(' · ')||'Consulta las opciones del servicio.'}</p>
-      {(!expanded||!closed)&&<button type="button" className="admin-primary" aria-label={`${editing?'Completar':'Agregar'} ${item.name}${price!=null?` · ${formatMoney(price)}`:''}`} disabled={disabled} onClick={add}><Plus size={12}/>{editing?'Completar':'Agregar'}</button>}</div></div>
-    {closed&&<details className="quick-featured-options" open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}><summary>Opciones del combo</summary><div className="quick-combo-body">
+    <div className="quick-featured-copy"><h3>{item.combo_tier===3&&<Crown size={12} aria-hidden="true"/>}{item.name}</h3><strong>{catalogPrice(item,barber)}</strong><p>{packaged?'Paquete completo a precio cerrado.':item.pos_note||definition?.included.slice(0,3).map(part=>part.label).join(' · ')||'Consulta las opciones del servicio.'}</p>
+      {(packaged||!expanded||!closed)&&<button type="button" className="admin-primary" aria-label={`${editing?'Completar':'Agregar'} ${item.name}${price!=null?` · ${formatMoney(price)}`:''}`} disabled={disabled} onClick={add}><Plus size={12}/>{editing?'Completar':'Agregar'}</button>}</div></div>
+    {packaged&&<ul className="quick-package-inclusions">{includedComponents(item,{}).filter(part=>part.group_key!=='cut').map(part=><li key={part.key}><Check size={12} aria-hidden="true"/>{part.label}</li>)}</ul>}
+    {closed&&!packaged&&<details className="quick-featured-options" open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}><summary>Opciones del combo</summary><div className="quick-combo-body">
       <p className="quick-combo-inclusions">{definition?.included.map(part=>part.label).join(' · ')||item.pos_note||'Consulta los detalles del servicio.'}</p>
       {closed&&definition?.groups.map(group=><fieldset key={group.key} data-missing={(attempted||editing)&&missing.some(row=>row.key===group.key)?true:undefined}>
         <legend>{group.options.length===1?'Incluido':group.label}</legend><div className="quick-combo-options">

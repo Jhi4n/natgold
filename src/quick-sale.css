@@ -211,3 +211,6 @@
 @media(min-width:1101px) { .quick-combo-showcase:has(>.quick-combo-card:nth-child(3):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }.quick-combo-showcase:has(>.quick-combo-card:nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }.quick-combo-showcase:has(>.quick-combo-card:only-child) { grid-template-columns:minmax(0,1fr);max-width:350px; } }
 .quick-pos .quick-refresh-notice { margin:0;padding:8px 10px;border:1px solid #66522c;border-radius:6px;background:#272216;color:#dfca9b;font-size:11px;line-height:1.5; }
 .quick-combo-card .quick-combo-option input { inset:0;width:100%!important;height:100%;margin:0;border:0;z-index:1;cursor:inherit; }
+.quick-package-inclusions { list-style:none;margin:0;padding:10px;border-top:1px solid #4b3c22;display:grid;gap:5px;color:#d9d0bc;font-size:11px;line-height:1.4; }
+.quick-package-inclusions li { display:flex;gap:6px;align-items:flex-start; }
+.quick-package-inclusions svg { color:#edc15e;flex-shrink:0;margin-top:2px; }
