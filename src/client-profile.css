@@ -8,5 +8,3 @@
 .client-profile-compact > .ops-actions .admin-primary,.client-profile-compact > .ops-actions .ops-button { min-height:42px; }
 .client-search-empty { display:flex;flex-wrap:wrap;gap:6px;align-items:center; }
 .client-search-create { min-height:34px!important;font-size:12px!important;color:#efca84!important; }
-.quick-assignment .quick-customer input { min-height:36px!important;font-size:13px!important; }
-.quick-assignment .quick-customer .ops-actions .ops-button { min-height:34px!important;font-size:12px!important; }

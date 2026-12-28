@@ -94,3 +94,7 @@ En escritorio se mantienen catálogo y carrito en columnas, con navegación late
 `npm test`, `npm run test:ui` y `npm run build` comprueban el panel. Las capturas de verificación se guardan en `.test-artifacts/quick-sale-desktop.png` y `quick-sale-mobile.png`, con datos de prueba aislados.
 
 Quedan fuera de esta etapa la conciliación bancaria automática, facturación/impresión fiscal y control de existencias. No se añaden botones de esas integraciones. Inicio y Ventas conservan sus reglas del paquete diario.
+
+## Identificación y asignación en caja
+
+Cliente y Barbero ocupan ahora dos filas consecutivas dentro de un mismo bloque, con el buscador y las acciones de identificación en la primera y tarjetas de profesionales en la segunda. La foto usa el perfil existente, con iniciales como alternativa; el dorado y el check indican selección, no disponibilidad operativa. El contacto autorizado permanece plegado y la guía de venta se conserva debajo. En pantallas estrechas, las acciones y tarjetas se reorganizan sin eliminar funciones. No cambia la lógica de asignación por artículo ni se requieren migraciones.
