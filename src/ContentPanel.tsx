@@ -30,7 +30,7 @@ import {CommercialPlatform} from './CommercialPlatform';
 import {panelServerTime} from './panelAccess';
 import './admin.css';
 
-type Access = PanelAccess & { userId: string; failed?: boolean };
+type Access = PanelAccess & { userId: string; failed?: boolean; refreshFailed?:boolean };
 
 const panelPages = [
   { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: House, module: 'daily_operation', description: 'Rendimiento del día, ingresos, comisiones y pagos al equipo.' },
@@ -254,6 +254,7 @@ function AdminWorkspace({ session, access, logout, logoutBusy, message }: {
           </div>
         </header>
         {message && <p className="admin-feedback" role="alert"><CircleAlert size={17} aria-hidden="true"/>{message}</p>}
+        {access?.refreshFailed&&<p className="admin-feedback" role="status">No se pudieron actualizar los permisos. La venta en curso se conserva; volveremos a comprobarlos al recuperar la conexión.</p>}
         {current ? <>
           {pages.filter(page => active === page.id || opened.includes(page.id)).map(page =>
             <div key={page.id} className="admin-view" hidden={active !== page.id}>{views[page.id]}</div>)}
@@ -301,16 +302,23 @@ export function ContentPanel() {
     function refresh() {
       const request = ++requestId;
       readPanelAccess().then(value => { if (active && request === requestId) setAccess({ ...value, userId: currentUserId }); })
-        .catch(() => { if (active && request === requestId) setAccess({ userId: currentUserId, role: null, modules: {}, failed: true }); });
+        .catch(error => { if (active && request === requestId) setAccess(previous=>{
+          const denied=error?.code==='42501'||error?.status===401||error?.status===403;
+          // A transport failure is not a role change. Successful revocations still
+          // replace access above; every protected RPC also checks the current role.
+          if(!denied&&previous?.userId===currentUserId&&!previous.failed)return {...previous,refreshFailed:true};
+          return {userId:currentUserId,role:null,modules:{},failed:true};
+        }); });
     }
     refresh();
     // Permissions may change on another device. Remove mounted restricted views
     // when refreshed; every server call also checks current permissions.
     const timer = window.setInterval(refresh, 30000);
     window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
     const storage=(event:StorageEvent)=>{if(event.key==='natgold-license-changed')refresh();};
     window.addEventListener('natgold-access-changed',refresh);window.addEventListener('storage',storage);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh);window.removeEventListener('natgold-access-changed',refresh);window.removeEventListener('storage',storage); };
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh);window.removeEventListener('online',refresh);window.removeEventListener('natgold-access-changed',refresh);window.removeEventListener('storage',storage); };
   }, [userId]);
 
   useEffect(()=>{if(!access)return;const now=panelServerTime(access);if(now===null)return;

@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useLayoutEffect,useRef,useState} from 'react';
 import type {PosCheckout,SaleDraft,SaleDraftPayload} from './quickSaleApi';
 export type PendingSale={id:string;checkout:PosCheckout;snapshot:SaleDraftPayload};
 export type RecoveredSale={version:1;id:string;user:string;owner:string;updatedAt:string;payload:SaleDraftPayload;received:string;draft:SaleDraft|null;gold:boolean;pending:PendingSale|null};
@@ -28,7 +28,7 @@ export function usePosRecovery(user:string){
   const [otherSales,setOtherSales]=useState<RecoveredSale[]>([]);const [error,setError]=useState('');const [takenOver,setTakenOver]=useState(false);
   const key=prefix(user)+id;
   const refresh=useCallback(()=>{try{setOtherSales(listRecovery(user).filter(entry=>entry.id!==id));}catch{setError('No se puede guardar la recuperación. Habilita el almacenamiento del navegador antes de cobrar.');}},[user,id]);
-  useEffect(()=>{setTakenOver(false);try{
+  useLayoutEffect(()=>{setTakenOver(false);try{
     sessionStorage.setItem(pointer(user),id);const saved=parse(localStorage.getItem(key),user);
     if(saved)localStorage.setItem(key,JSON.stringify({...saved,owner:token.current}));
   }catch{setError('No se puede guardar la recuperación. Habilita el almacenamiento del navegador antes de cobrar.');}
@@ -38,7 +38,8 @@ export function usePosRecovery(user:string){
   },[key,id,user,refresh]);
   const save=useCallback((sale:Omit<RecoveredSale,'version'|'id'|'user'|'owner'|'updatedAt'>)=>{
     try{const prior=parse(localStorage.getItem(key),user);if(prior&&prior.owner!==token.current){setTakenOver(true);return false;}
-      if(!sale.payload.lines.length&&!sale.payload.client&&!sale.payload.tip&&!sale.payload.note&&!sale.payload.reference&&!sale.pending){if(prior)localStorage.removeItem(key);return true;}
+      if(!sale.payload.lines.length&&!sale.payload.client&&!sale.payload.barberId&&!sale.payload.tip&&!sale.payload.note&&!sale.payload.reference
+        &&!sale.received&&!sale.gold&&!sale.payload.tipAllocations?.length&&sale.payload.payment==='cash'&&sale.payload.channel==='unknown'&&!sale.pending){if(prior)localStorage.removeItem(key);return true;}
       localStorage.setItem(key,JSON.stringify({...sale,version:1,id,user,owner:token.current,updatedAt:new Date().toISOString()}));setError('');return true;
     }catch{setError('No se pudo conservar la venta en este navegador. El cobro está bloqueado hasta recuperar el almacenamiento.');return false;}
   },[key,id,user]);

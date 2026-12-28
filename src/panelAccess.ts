@@ -54,6 +54,8 @@ export async function panelRpc<T>(name: string, args?: Record<string, unknown>):
   if (error) throw error;
   return data as T;
 }
-export const readPanelAccess = async() => {const value=await panelRpc<PanelAccess>('get_panel_access');return {...value,received_monotonic:performance.now()};};
+export const readPanelAccess = async() => {const value=await panelRpc<PanelAccess>('get_panel_access');
+  if(!value||!(value.role===null||typeof value.role==='string')||!value.modules||typeof value.modules!=='object'||Array.isArray(value.modules))throw new Error('Invalid panel access response');
+  return {...value,received_monotonic:performance.now()};};
 export const readPanelModules = () => panelRpc<Record<Module, boolean>>('get_panel_modules');
 export const savePanelModule = (key: Module, enabled: boolean) => panelRpc<void>('save_panel_module', { p_key: key, p_enabled: enabled });

@@ -464,6 +464,8 @@ try {
   }
   {
     const {page,context,calls,errors}=await prepare('superadmin',desktop);
+    // Midweek makes week-to-date differ from today, including when this suite runs on Monday.
+    await page.clock.install({time:new Date('2026-12-16T15:00:00-05:00')});
     await page.goto('http://127.0.0.1:4179/?panel=1#ventas');
     await page.getByRole('button',{name:'Esta semana',exact:true}).click();
     await page.locator('.sales-table tbody tr').first().waitFor();

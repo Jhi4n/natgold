@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, BadgeCheck, CalendarDays, Check, CheckCircle2, Coffee, FilePenLine, History, Lightbulb, Plus, Scissors, Search, ShoppingCart, Sparkles, Star, UserRound, X } from 'lucide-react';
 import { ClientSearch, ChannelOptions } from './ServiceDesk';
 import { readContent,offerTime } from './content';
@@ -46,6 +46,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const [pending,setPending]=useState<PendingCheckout|null>(()=>recovery.initial?.pending??readPending(storageKey));
   const initial=pending?.snapshot??recovery.initial?.payload;
   const [catalog,setCatalog]=useState<PosCatalog|null>(null);const [catalogError,setCatalogError]=useState('');
+  const lastCatalog=useRef<PosCatalog|null>(null);const [catalogWarning,setCatalogWarning]=useState('');
   const [loading,setLoading]=useState(true);const [attempt,setAttempt]=useState(0);
   const [lines,setLines]=useState<CartLine[]>(initial?.lines??[]);const [client,setClient]=useState<Client|null>(initial?.client??null);
   const [barberId,setBarberId]=useState(initial?.barberId??'');
@@ -89,10 +90,15 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
   const canCheckout=!recovery.error&&!recovery.takenOver&&(!!pending||lines.length>0&&issues.length===0);
   const canMarkGold=campaignAllowed&&goldActive&&!!client&&lines.some(l=>items.find(i=>i.id===l.serviceId)?.item_kind!=='product'&&Number(l.amount)>0);
 
-  useEffect(()=>{let current=true;setLoading(true);setCatalogError('');
-    readPosCatalog().then(value=>{if(!current)return;setCatalog(value);setPayment(p=>value.payment_methods.includes(p)?p:value.payment_methods[0]??'cash');
-      if(value.barbers.filter(b=>b.active).length===1)setBarberId(previous=>previous||value.barbers.find(b=>b.active)!.id);
-    }).catch(e=>{if(current)setCatalogError(errorText(e,'No se pudo cargar el catálogo.'));}).finally(()=>{if(current)setLoading(false);});
+  useEffect(()=>{let current=true;if(!lastCatalog.current){setLoading(true);setCatalogError('');}
+    readPosCatalog().then(value=>{if(!current)return;const firstLoad=!lastCatalog.current;
+      setCatalog(previous=>JSON.stringify(previous)===JSON.stringify(value)?previous:value);lastCatalog.current=value;setCatalogError('');setCatalogWarning('');
+      if(firstLoad&&!initial){setPayment(p=>value.payment_methods.includes(p)?p:value.payment_methods[0]??'cash');
+        if(value.barbers.filter(b=>b.active).length===1)setBarberId(previous=>previous||value.barbers.find(b=>b.active)!.id);}
+    }).catch(e=>{if(!current)return;
+      if(!lastCatalog.current||e?.code==='42501'||e?.status===401||e?.status===403)setCatalogError(errorText(e,'No se pudo cargar el catálogo.'));
+      else setCatalogWarning('No se pudo actualizar el catálogo. Tu venta y los datos ingresados se conservan.');
+    }).finally(()=>{if(current)setLoading(false);});
     return()=>{current=false;};
   },[revision,attempt]);
   useEffect(()=>{let current=true;setDraftError('');setRecentError('');
@@ -105,12 +111,14 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     readPublicGoldCampaign().then(c=>{if(current)setGoldActive(c?.status==='active');}).catch(()=>{});
     return()=>{current=false;};
   },[revision]);
-  useEffect(()=>{let current=true;setClientHistory(null);if(client&&historyAllowed)getClientHistory(client.id).then(h=>{if(current)setClientHistory(h);}).catch(()=>{});
+  const historyClient=useRef<string|null>(null);
+  useEffect(()=>{let current=true;if(!historyAllowed||historyClient.current!==(client?.id??null)){setClientHistory(null);historyClient.current=client?.id??null;}
+    if(client&&historyAllowed)getClientHistory(client.id).then(h=>{if(current)setClientHistory(h);}).catch(()=>{});
     return()=>{current=false;};},[client?.id,historyAllowed,revision]);
   useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(lines.length||pending){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[lines.length,pending]);
   useEffect(()=>{if(!message)return;const timer=window.setTimeout(()=>setMessage(''),4500);return()=>window.clearTimeout(timer);},[message]);
   const persisted=JSON.stringify({payload:{client,barberId,lines,payment,channel,tip,reference,note,tipAllocations},received,draft:activeDraft,gold,pending});
-  useEffect(()=>{if(!recovery.takenOver)recovery.save(JSON.parse(persisted));},[persisted,recovery.id,recovery.save,recovery.takenOver]);
+  useLayoutEffect(()=>{if(!recovery.takenOver)recovery.save(JSON.parse(persisted));},[persisted,recovery.id,recovery.save,recovery.takenOver]);
   useEffect(()=>{if(!receipt||!active)return;
     const frame=requestAnimationFrame(()=>{cartRef.current?.querySelector<HTMLHeadingElement>('#quick-receipt-title')?.focus({preventScroll:true});
       if(window.matchMedia('(max-width:760px)').matches)cartRef.current?.scrollIntoView({block:'start',behavior:'smooth'});});
@@ -246,6 +254,7 @@ export function QuickSalePage({owner,revision,onChanged,campaignAllowed=true,cur
     <span className="quick-date"><CalendarDays size={15}/>{new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',dateStyle:'medium'}).format(new Date())}</span></div>
     {catalog&&!catalog.pos_ready&&<p className="ops-error" role="alert">Para habilitar el cobro de Caja rápida, ejecuta panel-caja-rapida.sql en Supabase. Tu catálogo actual se conserva.</p>}
     {message&&<p className="quick-status" role="status">{message}</p>}
+    {catalogWarning&&<p className="quick-refresh-notice" role="status">{catalogWarning}</p>}
     {recovery.error&&<p role="alert" className="ops-error">{recovery.error}</p>}
     {recovery.takenOver&&<p role="alert" className="ops-error">Esta venta se abrió en otra pestaña. Continúa allí para evitar sobrescribirla.</p>}
     {!pending&&recovery.otherSales.length>0&&<div className="ops-confirm"><strong>Hay ventas recuperables en este navegador</strong><div className="ops-actions">{recovery.otherSales.map(entry=><button key={entry.id} className="ops-button" type="button" disabled={locked} onClick={()=>recoverSale(entry)}>Recuperar {entry.payload.client?.name??'venta ocasional'} · {formatSaleDate(entry.updatedAt)}</button>)}</div></div>}

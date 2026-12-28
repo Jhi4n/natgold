@@ -13,6 +13,20 @@ Las migraciones anteriores deben ejecutarse antes de esta. No reinstalarlas por 
 
 ## Operación en mostrador
 
+### Continuidad al volver a la ventana
+
+Las actualizaciones por foco, visibilidad, conexión y temporizador se realizan en segundo plano. Una vez cargado el catálogo, no se sustituye por una pantalla de carga al actualizarlo y no se vuelven a asignar el método de pago ni el barbero. Las elecciones de los combos y los formularios abiertos permanecen montados.
+
+Un fallo temporal al consultar permisos conserva la última vista autorizada y muestra un aviso. Una respuesta válida que revoca el acceso, un rechazo explícito de autorización o el cierre de sesión siguen retirando las vistas correspondientes. Cada RPC protegido conserva su validación en el servidor; el vencimiento conocido de módulos también se sigue aplicando.
+
+La recuperación local guarda los cambios antes de pintar la pantalla, incluidos datos iniciales como barbero, canal, método, referencia o dinero recibido aunque todavía no haya artículos. Al recargar o salir y volver atrás se recupera la venta guardada localmente para ese usuario y pestaña. Los formularios o elecciones aún no agregados al carrito se conservan durante el refresco en segundo plano; deben confirmarse con **Guardar** o **Agregar** para formar parte de la venta recuperable. El control de otra pestaña y los identificadores de cobro se mantienen.
+
+`npm run test:pos-focus` verifica estas situaciones con PostgreSQL local y navegador: foco, ocultar/mostrar, cortes de red, respuesta de permisos inválida, temporizador, recarga, navegación interna/externa y revocación real. Comprueba que no se cree ninguna venta por estas acciones. Esta corrección se publica con el frontend; no requiere SQL adicional.
+
+Validación del 28/12/2026: 27 comprobaciones específicas de foco y recuperación; 391 de navegador entre panel, POS, operación avanzada, licencias, clientes y continuidad. Compilación de producción y TypeScript correctos. Se ajustó una fecha de la prueba semanal para que también sea válida cuando se ejecuta un lunes. La revisión detectó y corrigió además el área de clic de las opciones de combos, manteniendo su selección por ratón y teclado.
+
+### Selección y cobro
+
 - **Frecuentes** es la categoría inicial y la de una nueva venta. Presenta hasta cuatro servicios destacados con fotografías ilustrativas del catálogo local y ocho accesos compactos, ordenados con la frecuencia disponible. Las pestañas son Frecuentes, Combos NATGOLD, Servicios, Especiales y Bebidas y snacks. La búsqueda consulta todos los artículos activos.
 - **Combos NATGOLD** mantiene Plus, Premium y VIP en su orden comercial. Las tarjetas muestran precio e inclusiones resumidas; las elecciones se despliegan al pulsar **Agregar** o abrir **Opciones del combo**. Deben completarse antes de incorporarlo al carrito. Un combo incompleto tras una mejora se abre automáticamente para completar sus elecciones.
 - Cliente y barbero ocupan las filas numeradas 1 y 2; el catálogo comienza con **3 Servicios**. La búsqueda admite nombre o celular; **Venta ocasional** es una elección explícita y el alta de cliente conserva el carrito. Se muestran únicamente profesionales reales del catálogo, con sus fotos guardadas o iniciales. Activo/Seleccionado indican habilitación y selección, no ocupación en tiempo real.
