@@ -237,7 +237,7 @@ function Home() {
     <SiteHeader path={staticRoutes.home}/>
     <main>
       <section id="inicio" className="hero" ref={hero}>
-        <div className="hero-art" data-video-active={videoStarted && motionAllowed && !videoFailed ? '' : undefined} aria-hidden="true">
+        <div className="hero-art" data-video-active={videoStarted && !videoPaused && motionAllowed && !videoFailed ? '' : undefined} aria-hidden="true">
           <div className="hero-shot" ref={shot} onAnimationEnd={event => { if (event.target === event.currentTarget) setHeroIntro(false); }}>
             <img src="/sculpture.png" alt="" width={735} height={491} fetchPriority="high"
               onError={() => setHeroIntro(false)}/>
@@ -267,6 +267,7 @@ function Home() {
               if (video) { video.muted = true; void video.play().catch(() => { if (video.paused) setVideoBlocked(true); }); }
             } else {
               setVideoPaused(true);
+              setVideoStarted(false);
               video?.pause();
             }
           }} aria-label={videoPaused || videoBlocked ? 'Reproducir video de NATGOLD' : 'Pausar video de NATGOLD'}>
