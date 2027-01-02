@@ -142,13 +142,12 @@ function Home() {
   const shot = useRef<HTMLDivElement>(null);
   const [heroIntro, setHeroIntro] = useState(true);
   const heroVideo = useRef<HTMLVideoElement>(null);
-  const [heroVisible, setHeroVisible] = useState(false);
   const [motionAllowed, setMotionAllowed] = useState(false);
-  const [pageVisible, setPageVisible] = useState(true);
   const [videoStarted, setVideoStarted] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [videoPaused, setVideoPaused] = useState(false);
-  const [videoRequested, setVideoRequested] = useState(false);
+  const [videoBlocked, setVideoBlocked] = useState(false);
+  const videoRequested = !heroIntro && motionAllowed && !videoFailed;
   const [pastHero, setPastHero] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const highlights = useHighlights();
@@ -170,7 +169,6 @@ function Home() {
     if (!hero.current) return;
     const observer = new IntersectionObserver(([entry]) => {
       setPastHero(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
-      setHeroVisible(entry.isIntersecting);
     });
     observer.observe(hero.current);
     return () => observer.disconnect();
@@ -179,39 +177,41 @@ function Home() {
   // Keep the prerendered sculpture as the initial visual; only load motion after hydration.
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: no-preference)');
-    const sync = () => setMotionAllowed(preference.matches);
-    const syncVisibility = () => setPageVisible(!document.hidden);
-    sync(); syncVisibility();
-    preference.addEventListener('change', sync);
-    document.addEventListener('visibilitychange', syncVisibility);
-    return () => {
-      preference.removeEventListener('change', sync);
-      document.removeEventListener('visibilitychange', syncVisibility);
+    const sync = () => {
+      setMotionAllowed(preference.matches);
+      if (!preference.matches) setVideoStarted(false);
     };
+    sync();
+    preference.addEventListener('change', sync);
+    return () => preference.removeEventListener('change', sync);
   }, []);
 
   useEffect(() => {
-    if (!heroIntro && heroVisible && motionAllowed && pageVisible && !videoFailed) setVideoRequested(true);
-  }, [heroIntro, heroVisible, motionAllowed, pageVisible, videoFailed]);
-
-  useEffect(() => {
     const video = heroVideo.current;
-    if (!video) return;
-    if (heroIntro || !heroVisible || !motionAllowed || !pageVisible || videoPaused || videoFailed) {
-      video.pause();
-      return;
-    }
+    if (!video || !videoRequested || videoPaused) return;
     let current = true;
-    video.muted = true;
-    void video.play().catch(() => {
-      if (current) {
-        // Autoplay denied or unsupported: retain the sculpture and offer no broken media.
-        setVideoStarted(false);
-        setVideoPaused(true);
-      }
-    });
-    return () => { current = false; };
-  }, [heroIntro, heroVisible, motionAllowed, pageVisible, videoPaused, videoFailed, videoRequested]);
+    const resume = () => {
+      if (!current || !video.paused) return;
+      video.muted = true;
+      void video.play().catch(() => {
+        if (current && video.paused) setVideoBlocked(true);
+      });
+    };
+    resume();
+    // Never pause on scroll or tab changes. Retry on return only if the browser
+    // suspended playback itself, and only while the user has not requested pause.
+    const onVisibility = () => { if (!document.hidden) resume(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    const observer = typeof IntersectionObserver !== 'undefined' && hero.current
+      ? new IntersectionObserver(([entry]) => { if (entry.isIntersecting) resume(); })
+      : null;
+    if (observer && hero.current) observer.observe(hero.current);
+    return () => {
+      current = false;
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [videoRequested, videoPaused]);
 
   useEffect(() => {
     let active = true;
@@ -244,8 +244,8 @@ function Home() {
           </div>
           {videoRequested && motionAllowed && !videoFailed && <div className="hero-video-frame">
             <video ref={heroVideo} className="hero-video" src="/natgold-hero.mp4"
-              muted playsInline loop preload="metadata" tabIndex={-1}
-              onPlaying={() => setVideoStarted(true)}
+              autoPlay={!videoPaused} muted playsInline loop preload="metadata" tabIndex={-1}
+              onPlaying={() => { setVideoStarted(true); setVideoBlocked(false); }}
               onError={() => { setVideoFailed(true); setVideoStarted(false); }}/>
           </div>}
         </div>
@@ -257,16 +257,20 @@ function Home() {
           <a className="discover" href="#servicios"><ArrowDown size={16} aria-hidden="true"/> DESCUBRE NATGOLD</a>
         </div>
         <span className="vertical">THE ART OF THE CUT / 01</span>
-        {videoRequested && motionAllowed && !videoFailed && (videoStarted || videoPaused) && <button
+        {videoRequested && (videoStarted || videoPaused || videoBlocked) && <button
           type="button" className="hero-video-toggle" onClick={() => {
-            if (videoPaused) {
-              // Call play within the user gesture as a fallback for restrictive browsers.
-              const video = heroVideo.current;
-              if (video) { video.muted = true; void video.play().catch(() => { setVideoPaused(true); }); }
+            const video = heroVideo.current;
+            if (videoPaused || videoBlocked) {
               setVideoPaused(false);
-            } else { heroVideo.current?.pause(); setVideoPaused(true); }
-          }} aria-label={videoPaused ? 'Reproducir video de NATGOLD' : 'Pausar video de NATGOLD'}>
-          {videoPaused ? 'Reproducir video' : 'Pausar video'}
+              setVideoBlocked(false);
+              // Play directly within the user gesture for browsers that restrict autoplay.
+              if (video) { video.muted = true; void video.play().catch(() => { if (video.paused) setVideoBlocked(true); }); }
+            } else {
+              setVideoPaused(true);
+              video?.pause();
+            }
+          }} aria-label={videoPaused || videoBlocked ? 'Reproducir video de NATGOLD' : 'Pausar video de NATGOLD'}>
+          {videoPaused || videoBlocked ? 'Reproducir video' : 'Pausar video'}
         </button>}
       </section>
       <section id="servicios" className="home-services">
