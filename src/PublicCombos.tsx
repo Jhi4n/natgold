@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, Clock, Crown, Minus, Scissors } from 'lucide-react';
+import { ArrowUpRight, Check, Clock, Crown, Scissors } from 'lucide-react';
 import { useBusinessProfile } from './BusinessProfile';
 import { supabase } from './content';
 import { staticRoutes } from './routes';
@@ -37,34 +37,13 @@ function allBenefits(combo: PublicCombo): Benefit[] {
   return [...combo.benefits.map(label=>({label,options:[]})),...combo.choices];
 }
 function benefitKey(label: string) { return label.trim().normalize('NFC').toLocaleLowerCase('es'); }
-function summaryBenefits(combo: PublicCombo): Benefit[] {
+function displayBenefits(combo: PublicCombo): Benefit[] {
   const all=allBenefits(combo);
-  // Highlight the actual differentiators; fall back to the live catalog for any renamed item.
-  const priority: Record<PublicCombo['tier'],string[]> = {
-    1:['tipo de corte','asesoría','mascarilla negra','bebida'],
-    2:['tipo de corte','lavado capilar','hidratación','complemento'],
-    3:['tipo de corte','limpieza facial','masaje 5 min','hidratación'],
-  };
-  const ordered=[...priority[combo.tier].flatMap(key=>all.filter(b=>benefitKey(b.label)===key)),...all];
-  return ordered.filter((b,i)=>ordered.findIndex(x=>benefitKey(x.label)===benefitKey(b.label))===i).slice(0,4);
+  // Keep every live inclusion and choice group visible. Put the haircut first.
+  return [...all.filter(b=>benefitKey(b.label)==='tipo de corte'),...all.filter(b=>benefitKey(b.label)!=='tipo de corte')];
 }
 function benefitText(benefit: Benefit) {
-  if (benefitKey(benefit.label)==='tipo de corte' && benefit.options.length) return 'Corte a elegir';
-  return benefit.options.length ? `${benefit.label}: ${benefit.options.join(' o ')}` : benefit.label;
-}
-function ComboComparison({combos}:{combos:PublicCombo[]}) {
-  const labels=[...new Map(combos.flatMap(c=>allBenefits(c)).map(b=>[benefitKey(b.label),b.label])).entries()];
-  return <details className="public-combo-comparison" id="comparar-combos">
-    <summary><span>Comparar todos los beneficios <small>Precios, duración y opciones incluidas</small></span><ChevronDown size={20} aria-hidden="true"/></summary>
-    <div className="public-combo-table-scroll" tabIndex={0} role="region" aria-label="Tabla comparativa de combos">
-      <table><caption>Beneficios de los paquetes NATGOLD</caption><thead><tr><th scope="col">Beneficio</th>{combos.map(c=><th scope="col" key={c.slug}>{c.name}<small>{money.format(c.price)}</small></th>)}</tr></thead>
-      <tbody><tr><th scope="row">Duración estimada</th>{combos.map(c=><td key={c.slug}>{c.duration_minutes ? `${c.duration_minutes} min` : 'Consultar'}</td>)}</tr>
-      {labels.map(([key,label])=><tr key={key}><th scope="row">{label}</th>{combos.map(c=>{
-        const benefit=allBenefits(c).find(b=>benefitKey(b.label)===key);
-        return <td key={c.slug}>{benefit ? <><Check size={16} aria-label="Incluido"/>{benefit.options.length>0&&<small>{benefit.options.join(' o ')}</small>}</>:<Minus size={16} aria-label="No incluido"/>}</td>;
-      })}</tr>)}</tbody></table>
-    </div>
-  </details>;
+  return benefitKey(benefit.label)==='tipo de corte' && benefit.options.length ? 'Corte a elegir' : benefit.label;
 }
 
 export function PublicCombos() {
@@ -99,7 +78,7 @@ export function PublicCombos() {
     <div className="public-combos-heading">
       <div className="eyebrow">NATGOLD / ELIGE TU EXPERIENCIA</div>
       <h2 id="public-combos-title">ELIGE TU <em>NIVEL.</em></h2>
-      <p>Tres experiencias, un mismo compromiso con tu estilo. Compara y elige la tuya.</p>
+      <p>Tres experiencias, un mismo compromiso con tu estilo. Conoce todo lo que incluye cada una.</p>
     </div>
     {status==='loading' && <p className="public-combos-status" role="status">Consultando precios y beneficios…</p>}
     {status==='error' && <div className="public-combos-status" role="status"><p>No pudimos consultar los precios actualizados. Inténtalo nuevamente o consulta directamente con NATGOLD.</p><button type="button" className="outline" onClick={()=>{setStatus('loading');setAttempt(n=>n+1);}}>Reintentar</button></div>}
@@ -119,15 +98,14 @@ export function PublicCombos() {
             <div className="public-combo-meta"><span>Precio del paquete</span>{!!combo.duration_minutes&&<span><Clock size={15} aria-hidden="true"/>{combo.duration_minutes} min aprox.</span>}</div>
             <a className={combo.tier===2?'gold public-combo-cta':'outline public-combo-cta'} href={inquiry(whatsappUrl,combo.name)}>Elegir {combo.name.replace(/^Corte\s+/i,'')} <ArrowUpRight size={18} aria-hidden="true"/></a>
             <div className="public-combo-divider"/>
-            <h4>Beneficios destacados</h4>
+            <h4>¿Qué incluye?</h4>
             <ul className="public-combo-benefits">
-              {summaryBenefits(combo).map((benefit,i)=><li key={i}><Check size={16} aria-hidden="true"/><span>{benefitText(benefit)}</span></li>)}
+              {displayBenefits(combo).map((benefit,i)=><li key={i}><Check size={16} aria-hidden="true"/><span>{benefitText(benefit)}{benefit.options.length>0&&<small>{benefit.options.join(' o ')}</small>}</span></li>)}
             </ul>
           </div>
         </article>;
       })}
     </div>
-    <ComboComparison combos={combos}/>
     <p className="public-combos-footnote">Los tiempos son estimados. Las opciones se eligen durante la atención. {whatsappUrl?'Consulta disponibilidad por WhatsApp.':'Consulta disponibilidad antes de tu visita.'}</p></>}
   </section>;
 }

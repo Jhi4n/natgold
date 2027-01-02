@@ -1232,25 +1232,6 @@ header > .icon {
 .natgold-site .public-combo-divider { margin:15px 0 12px; }
 .natgold-site .public-combo-copy h4 { margin-bottom:9px; }
 .natgold-site .public-combo-benefits { margin:0; gap:8px; }
-.natgold-site .public-combo-comparison {
-  max-width:1360px; margin:22px auto 0; border:1px solid #55452e; border-radius:var(--ng-radius); background:#191714;
-}
-.natgold-site .public-combo-comparison summary {
-  display:flex; justify-content:space-between; align-items:center; gap:12px; padding:15px 19px; min-height:58px;
-  color:#f1c886; cursor:pointer; list-style:none; font-weight:750; font-size:15px;
-}
-.natgold-site .public-combo-comparison summary::-webkit-details-marker { display:none; }
-.natgold-site .public-combo-comparison summary small { font-size:12px; font-weight:400; color:#bcb4a7; margin-top:3px; }
-.natgold-site .public-combo-comparison[open] summary svg { transform:rotate(180deg); }
-.natgold-site .public-combo-table-scroll { overflow-x:auto; padding:0 12px 12px; }
-.natgold-site .public-combo-table-scroll table { width:100%; min-width:490px; border-collapse:collapse; font-size:13px; }
-.natgold-site .public-combo-table-scroll caption { text-align:left; color:#bcb4a7; font-size:12px; padding:8px; }
-.natgold-site .public-combo-table-scroll :is(th,td) { padding:12px 10px; border-bottom:1px solid #ffffff12; text-align:center; vertical-align:middle; }
-.natgold-site .public-combo-table-scroll th:first-child { text-align:left; min-width:120px; }
-.natgold-site .public-combo-table-scroll thead th { color:#f1c886; }
-.natgold-site .public-combo-table-scroll td svg { display:inline-block; color:#e1b36e; vertical-align:middle; }
-.natgold-site .public-combo-table-scroll td svg.lucide-minus { color:#77716a; }
-.natgold-site .public-combo-table-scroll small { font-size:11px; margin-top:5px; color:#c3bbae; }
 .natgold-site .public-combos-footnote { margin-top:14px; font-size:12px!important; }
 .home-site .home-club-entry {
   display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:24px;
@@ -1306,5 +1287,12 @@ header > .icon {
   .natgold-site .public-combo-media { aspect-ratio:16/7; }
   .natgold-site .public-combo-benefits { gap:7px; }
   .natgold-site .public-combo-copy > p { margin-bottom:7px; }
-  .natgold-site .public-combo-comparison summary { font-size:14px; }
 }
+
+/* Todos los beneficios visibles: cada tarjeta termina donde acaba su contenido. */
+.natgold-site .public-combos-grid { align-items:start; }
+.natgold-site .public-combo-copy { flex:0 0 auto; }
+.natgold-site .public-combo-benefits { gap:8px; }
+.natgold-site .public-combo-benefits li > span { min-width:0; overflow-wrap:anywhere; }
+.natgold-site .public-combo-benefits li small { display:block; margin-top:2px; line-height:1.4; }
+@media (max-width:619px) { .natgold-site .public-combo-benefits li { font-size:14px; } }
