@@ -922,3 +922,31 @@ header > .icon {
   .site-footer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-inline: 9%; }
   .service-detail { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 }
+
+/* Hero: la escultura completa su entrada antes de revelar el video real. */
+.hero-art .hero-shot { opacity:1; transition:opacity 1.35s ease-in-out; }
+.hero-art[data-video-active] .hero-shot { opacity:0; }
+.hero-video-frame {
+  position:absolute; top:0; bottom:0; right:0;
+  width:min(78vw, 70svh); pointer-events:none; opacity:0;
+  transition:opacity 1.35s ease-in-out;
+  /* Two intersecting gradients feather all four edges rather than round a rectangle. */
+  -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 22%,#000 88%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 12%,#000 78%,transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent 0%,#000 22%,#000 88%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 12%,#000 78%,transparent 100%);
+  mask-composite:intersect;
+}
+.hero-art[data-video-active] .hero-video-frame { opacity:1; }
+.hero-video { display:block; width:100%; height:100%; object-fit:cover; object-position:center 46%; border:0; border-radius:0; filter:brightness(.83) saturate(.92); }
+.hero-video-toggle { position:absolute; z-index:2; right:6%; bottom:5%; min-height:44px; border:1px solid #ffffff38; border-radius:999px; padding:8px 14px; background:#101010c7; color:#f3efe7; font-size:11px; }
+@media (min-width:760px) and (min-aspect-ratio:6/5) {
+  .hero-video-frame { width:min(57vw,83svh); right:2%; }
+}
+@media (max-width:759px) {
+  .hero-video-frame { top:0; bottom:14%; right:-6%; width:min(96vw,64svh); }
+  .hero-video-toggle { bottom:auto; top:90px; right:6%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .hero-video-frame,.hero-video-toggle { display:none; }
+  .hero-art[data-video-active] .hero-shot { opacity:1; }
+}
