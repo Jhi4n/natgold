@@ -1012,11 +1012,11 @@ header > .icon {
   min-height:var(--ng-header-height); padding:12px var(--ng-gutter);
   display:flex; align-items:center; justify-content:space-between; gap:clamp(12px,2vw,30px);
   border-bottom:1px solid transparent;
-  background:linear-gradient(180deg,#101010f0,#101010c7);
+  background:transparent;
   transition:background-color .25s ease,border-color .25s ease,box-shadow .25s ease;
 }
 .natgold-site .site-header[data-scrolled],.natgold-site .site-header[data-menu-open],.natgold-site.inner-site .site-header {
-  background:#101010ed; border-color:#ffffff19; box-shadow:0 4px 24px #0003;
+  background:#101010a8; border-color:#ffffff12; box-shadow:0 4px 24px #0002;
   -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
 }
 .natgold-site .site-header .brand { flex:none; font-size:27px; color:var(--ng-text); letter-spacing:-1.5px; }
@@ -1123,4 +1123,58 @@ header > .icon {
   .natgold-site .hero h1 { font-size:clamp(30px,min(12vw,13vh),70px); margin-bottom:8px; }
   .natgold-site .hero-copy > p { margin-bottom:10px; }
   .natgold-site .hero-advice { margin-top:2px; }
+}
+
+/* Navegación móvil tipo app; la barra superior deja respirar la portada. */
+.natgold-site .site-phone-actions,.natgold-site .site-bottom-nav { display:none; }
+.natgold-site.home-site .site-header:not([data-scrolled]):not([data-menu-open]) {
+  background:transparent; border-color:transparent; box-shadow:none; backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+@media (max-width:759px) {
+  .natgold-site { --ng-bottom-nav-height:64px; --ng-phone-safe:env(safe-area-inset-bottom,0px); }
+  .natgold-site .site-header .site-header-actions,
+  .natgold-site .site-header .site-menu-toggle,
+  .natgold-site .site-header .site-mobile-nav { display:none!important; }
+  .natgold-site .site-header .brand { flex:0 0 auto; }
+  .natgold-site .site-phone-actions {
+    display:flex; flex:none; align-items:center; justify-content:flex-end; gap:7px; margin-left:auto;
+  }
+  .natgold-site .site-phone-actions a {
+    display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:40px;
+    border-radius:999px; padding:6px 12px; font-size:12px; font-weight:750; white-space:nowrap;
+    text-decoration:none; line-height:1;
+  }
+  .natgold-site .site-phone-promos { color:#f0c989; border:1px solid #8a6a3a; background:#2b2114b3; }
+  .natgold-site .site-phone-card { color:#17110a; background:#e1b36e; border:1px solid #f4ce91; }
+  .natgold-site .site-bottom-nav {
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:center; gap:3px;
+    position:fixed; z-index:41; inset:auto 0 0; width:100%;
+    min-height:calc(var(--ng-bottom-nav-height) + var(--ng-phone-safe));
+    padding:5px 9px calc(5px + var(--ng-phone-safe));
+    background:#111111f2; border:0; border-top:1px solid #ffffff1f;
+    -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+    box-shadow:0 -5px 24px #0003;
+  }
+  .natgold-site .site-bottom-nav a {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    min-width:0; min-height:50px; gap:4px; border-radius:11px;
+    color:#b8b2a8; text-decoration:none; font-size:11px; line-height:1.2; font-weight:600;
+  }
+  .natgold-site .site-bottom-nav a[aria-current] { background:#e1b36e1c; color:#f2ce95; }
+  .natgold-site .site-bottom-nav a span { white-space:nowrap; }
+  .natgold-site .site-bottom-nav a:focus-visible { outline-offset:-2px; }
+  .natgold-site .site-footer { padding-bottom:calc(48px + var(--ng-bottom-nav-height) + var(--ng-phone-safe)); }
+  .natgold-site .hero {
+    padding-bottom:calc(16px + var(--ng-bottom-nav-height) + var(--ng-phone-safe));
+  }
+  .natgold-site .floating { display:none; }
+  .natgold-site .hero-video-toggle { top:calc(var(--ng-header-height) + 12px); }
+}
+@media (max-width:360px) {
+  .natgold-site .site-phone-actions { gap:5px; }
+  .natgold-site .site-phone-actions a { padding-inline:9px; font-size:11px; }
+  .natgold-site .site-phone-promos svg { width:12px; }
+  .natgold-site .site-bottom-nav { gap:2px; padding-inline:5px; }
+  .natgold-site .site-bottom-nav a { font-size:10px; }
 }

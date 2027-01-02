@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, CalendarDays, Menu, MessageCircle, Scissors, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, CalendarDays, CreditCard, House, Menu, MessageCircle, ScanFace, Scissors, Sparkles, Tag, X } from 'lucide-react';
 import { config } from './data';
 import { resolveRoute, staticRoutes } from './routes';
 import {
@@ -81,6 +81,10 @@ function SiteHeader({ path }: { path: string }) {
       {whatsappUrl && <a className="site-whatsapp" href={whatsappUrl} aria-label="WhatsApp de NATGOLD"><MessageCircle size={19} aria-hidden="true"/></a>}
       <a className="site-visit-cta" href={visitHref}><CalendarDays size={16} aria-hidden="true"/><span>{visitLabel}</span></a>
     </div>
+    <div className="site-phone-actions">
+      <a className="site-phone-promos" href={staticRoutes.promotions}><Sparkles size={14} aria-hidden="true"/>Promos</a>
+      <a className="site-phone-card" href={staticRoutes.loyalty}>Mi tarjeta</a>
+    </div>
     <button ref={menuButton} className="icon site-menu-toggle" type="button" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
       aria-expanded={menuOpen} aria-controls="site-navigation" onClick={() => setMenuOpen(open => !open)}>
       {menuOpen ? <X aria-hidden="true"/> : <Menu aria-hidden="true"/>}
@@ -96,6 +100,35 @@ function SiteHeader({ path }: { path: string }) {
       {whatsappUrl && <a href={whatsappUrl} onClick={() => setMenuOpen(false)}>WhatsApp <MessageCircle size={16} aria-hidden="true"/></a>}
     </nav>
   </header>;
+}
+
+const phoneNavigation = [
+  { label: 'Inicio', href: staticRoutes.home, icon: House },
+  { label: 'Cortes', href: staticRoutes.services, icon: Scissors },
+  { label: 'Promos', href: staticRoutes.promotions, icon: Tag },
+  { label: 'Club', href: staticRoutes.loyalty, icon: CreditCard },
+  { label: 'Mi estilo', href: `${staticRoutes.home}#estilos`, icon: ScanFace },
+] as const;
+
+function SiteBottomNav({ path }: { path: string }) {
+  const [hash, setHash] = useState('');
+  useEffect(() => {
+    const sync = () => setHash(window.location.hash);
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  const activeHref = path === staticRoutes.home
+    ? ['#estilos','#asesor'].includes(hash) ? `${staticRoutes.home}#estilos`
+      : hash === '#servicios' ? staticRoutes.services
+      : ['#ofertas','#promociones'].includes(hash) ? staticRoutes.promotions : staticRoutes.home
+    : path.startsWith(`${staticRoutes.services}/`) ? staticRoutes.services : path;
+  return <nav className="site-bottom-nav" aria-label="Navegación inferior">
+    {phoneNavigation.map(({label,href,icon:Icon}) => <a key={href} href={href}
+      aria-current={activeHref === href ? (href === path ? 'page' : 'location') : undefined}>
+      <Icon size={21} strokeWidth={1.7} aria-hidden="true"/><span>{label}</span>
+    </a>)}
+  </nav>;
 }
 
 function SiteFooter({ path }: { path: string }) {
@@ -174,6 +207,7 @@ function PublicSite({ path }: { path: string }) {
     <SiteHeader path={path}/>
     <main>{page}</main>
     <SiteFooter path={path}/>
+    <SiteBottomNav path={path}/>
   </div>;
 }
 
@@ -353,6 +387,7 @@ function Home() {
       <GoldCampaignPublic/>
     </main>
     <SiteFooter path={staticRoutes.home}/>
+    <SiteBottomNav path={staticRoutes.home}/>
     <a hidden={!pastHero} className="floating" href={staticRoutes.visit}>
       <Scissors size={17} aria-hidden="true"/> VISÍTANOS <ArrowUpRight size={16} aria-hidden="true"/>
     </a>
