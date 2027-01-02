@@ -13,7 +13,8 @@ Estado al 2 de enero de 2027. [x] indica código implementado o verificación ex
 ## 2. Portada
 - [x] Escultura, transición al video, autoplay, bucle y difuminado.
 - [x] Centrado móvil y regreso de escultura al pausar.
-- [x] CTA de combos, visita y asesoramiento.
+- [x] CTA de combos, WhatsApp (si está configurado; contacto como alternativa) y asesoramiento.
+- [ ] Configurar número oficial de WhatsApp: se verificó que actualmente está vacío.
 - [ ] Validar composición y reproducción en producción.
 
 ## 3. Combos y precios públicos / Fase 2.1

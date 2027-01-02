@@ -240,7 +240,10 @@ function Home() {
   const [pastHero, setPastHero] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const highlights = useHighlights();
-  const { name } = useBusinessProfile();
+  const { name, whatsappUrl } = useBusinessProfile();
+  const heroWhatsAppHref = whatsappUrl
+    ? `${whatsappUrl}?text=${encodeURIComponent('Hola NATGOLD, quisiera información sobre sus cortes y disponibilidad.')}`
+    : undefined;
 
   useEffect(() => {
     const { hash } = window.location;
@@ -344,7 +347,8 @@ function Home() {
           <p>Cortes de precisión, cuidado de la barba y asesoramiento para encontrar tu propio estilo en {area}.</p>
           <div className="hero-actions">
             <a className="gold" href="#combos">Ver combos y precios <ArrowUpRight size={19} aria-hidden="true"/></a>
-            <a className="outline" href={staticRoutes.visit}>Planear mi visita <ArrowUpRight size={18} aria-hidden="true"/></a>
+            {heroWhatsAppHref ? <a className="outline" href={heroWhatsAppHref} target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp <MessageCircle size={18} aria-hidden="true"/></a>
+              : <a className="outline" href={staticRoutes.contact}>Contáctanos <ArrowUpRight size={18} aria-hidden="true"/></a>}
           </div>
           <a className="hero-advice" href="#asesor">¿No sabes qué corte elegir? <span>Asesoramiento previo</span> <ArrowDown size={15} aria-hidden="true"/></a>
         </div>
