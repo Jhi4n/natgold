@@ -1266,7 +1266,6 @@ header > .icon {
 .home-site .home-promotions-group .light > p { color:#c9c1b5; }
 .home-site .ritual-list { max-width:100%; }
 .home-site .ritual-category { max-width:960px; }
-.home-site .visit-section:has(.visit-map) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
 .home-site .visit-section .visit-campaign { grid-column:1/-1; }
 @media(max-width:1000px) {
   .home-site .style-section-layout { grid-template-columns:minmax(0,1fr); }
@@ -1280,8 +1279,6 @@ header > .icon {
   .home-site .style-section-layout .style-rail > article { flex-basis:72%; }
   .home-site .home-team-entry { grid-template-columns:minmax(0,1fr); }
   .home-site .home-promotions-group .home-promotions-entry { display:grid; }
-  .home-site .visit-section:has(.visit-map) { grid-template-columns:minmax(0,1fr); }
-  .home-site .visit-section .visit-map { min-height:250px; height:290px; }
 }
 @media(max-width:619px) {
   .natgold-site .public-combo-media { aspect-ratio:16/7; }

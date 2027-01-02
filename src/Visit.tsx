@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowUpRight, Clock, MapPin } from 'lucide-react';
+import { ArrowUpRight, Clock, MapPin, Navigation, Map as MapIcon } from 'lucide-react';
 import { httpsUrl } from './content';
 import {
   readPublicVisitCampaign, readVisitCampaign, readVisitMetricSummary, recordVisitRedemption,
@@ -25,9 +25,11 @@ export function Visit({ heading = 'Visítanos', address, sector, city = 'Guayaqu
   hours, mapsUrl, mapsEmbedUrl, whatsappUrl }: VisitProps) {
   const [campaign, setCampaign] = useState<PublicVisitCampaign | null>(null);
   const campaignCard = useRef<HTMLDivElement>(null);
+  const [originalMap, setOriginalMap] = useState(false);
   const maps = mapsUrl ? httpsUrl(mapsUrl) : null;
   const embed = mapsEmbedUrl ? httpsUrl(mapsEmbedUrl) : null;
   const whatsapp = whatsappUrl ? httpsUrl(whatsappUrl) : null;
+  const validEmbed = embed?.origin === 'https://www.google.com' && embed.pathname === '/maps/embed' ? embed : null;
 
   useEffect(() => {
     let mounted = true;
@@ -52,6 +54,7 @@ export function Visit({ heading = 'Visítanos', address, sector, city = 'Guayaqu
   return (
     <section id="visitanos" className="visit-section" aria-labelledby="visitanos-title">
       <div className="visit-location">
+        <div className="eyebrow visit-eyebrow">NATGOLD / TU PRÓXIMA VISITA</div>
         <h2 id="visitanos-title">{heading}</h2>
         <div className="visit-detail">
           <MapPin aria-hidden="true" size={22}/>
@@ -73,10 +76,27 @@ export function Visit({ heading = 'Visítanos', address, sector, city = 'Guayaqu
           </a>}
         </div>}
       </div>
-      {embed?.origin === 'https://www.google.com' && embed.pathname === '/maps/embed' && (
-        <iframe className="visit-map" title="Ubicación de la barbería en Google Maps" src={embed.href}
-          width={600} height={450} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>
-      )}
+      {(validEmbed || maps) && <div className="visit-map-card" data-original={originalMap ? '' : undefined}>
+        <div className="visit-map-header">
+          <div className="visit-map-brand"><span className="visit-map-icon"><MapPin size={23} aria-hidden="true"/></span>
+            <div><small>ENCUÉNTRANOS</small><strong>NATGOLD <em>BARBERSHOP</em></strong></div>
+          </div>
+          {validEmbed && <button type="button" className="visit-map-mode" aria-pressed={originalMap} onClick={()=>setOriginalMap(value=>!value)}>
+            <MapIcon size={15} aria-hidden="true"/><span>{originalMap ? 'Estilo NATGOLD' : 'Mapa original'}</span>
+          </button>}
+        </div>
+        {validEmbed ? <div className="visit-map-viewport">
+          <iframe className="visit-map" title="Ubicación de la barbería en Google Maps" src={validEmbed.href}
+            width={600} height={450} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>
+        </div> : <div className="visit-map-fallback"><MapPin size={36} aria-hidden="true"/><strong>Encuentra NATGOLD en Google Maps</strong><p>Abre la ubicación para consultar el mapa y tu ruta.</p></div>}
+        <div className="visit-map-footer">
+          <div><strong>{sector ? `${sector}, ${city}` : `${city}, ${country}`}</strong>{address && <small>{address}</small>}</div>
+          {maps && <a className="visit-map-directions" href={maps.href} target="_blank" rel="noopener noreferrer"
+            onClick={()=>campaign && void trackVisitEvent(campaign.campaign_id,'directions').catch(()=>{})}>
+            <Navigation size={16} aria-hidden="true"/> Abrir en Maps <ArrowUpRight size={15} aria-hidden="true"/>
+          </a>}
+        </div>
+      </div>}
       {campaign && <div className="visit-campaign" ref={campaignCard}>
         <h3>{campaign.title}</h3>
         <p>{campaign.description}</p>

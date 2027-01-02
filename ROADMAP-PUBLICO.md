@@ -17,7 +17,7 @@ Estado al 2 de enero de 2027. [x] indica código implementado o verificación ex
 
 ## 3. Combos y precios públicos / Fase 2.1
 - [x] Plus, Premium y VIP en Inicio y Cortes, desde Supabase.
-- [x] Precios, duraciones y todos los servicios y alternativas visibles por tarjeta.
+- [x] Precios y todos los servicios visibles por tarjeta; textos simplificados, sin duración estimada ni nota al pie pública.
 - [x] Eliminar comparación desplegable por decisión del usuario.
 - [x] Altura natural, tarjetas compactas, CTA de consulta y Premium destacado.
 - [x] Consulta pública anónima verificada previamente; tabla administrativa privada.
@@ -57,6 +57,7 @@ Estado al 2 de enero de 2027. [x] indica código implementado o verificación ex
 - [ ] Tarjetas visuales, fotografías, recomendaciones y precios autorizados.
 
 ## 10. Ubicación
+- [x] Marco del mapa personalizado negro y dorado, vista original opcional, enlace a la ubicación configurada.
 - [ ] Confirmar dirección, horarios, WhatsApp, mapa, fotos y reseñas auténticas.
 
 ## 11. Reservas

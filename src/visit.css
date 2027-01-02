@@ -244,3 +244,37 @@
   .visit-links a { width: auto; }
   .visit-map + .visit-campaign { grid-column: 1 / -1; }
 }
+
+/* Marco editorial del mapa público: la cartografía sigue siendo de Google Maps. */
+.natgold-site .visit-section { align-items:center; gap:clamp(20px,4vw,58px); background:radial-gradient(ellipse at 85% 35%,#2e2417,#151310 66%); }
+.natgold-site .visit-location { min-width:0; }
+.natgold-site .visit-eyebrow { color:#e1b36e; }
+.natgold-site .visit-map-card { min-width:0; overflow:hidden; background:#191714; border:1px solid #80633d; border-radius:var(--ng-radius,16px); box-shadow:0 16px 42px #0004; }
+.natgold-site .visit-map-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 16px; border-bottom:1px solid #685134; }
+.natgold-site .visit-map-brand { display:flex; align-items:center; gap:11px; min-width:0; }
+.natgold-site .visit-map-icon { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:11px; color:#e1b36e; background:#352819; border:1px solid #775b34; }
+.natgold-site .visit-map-brand small { display:block; color:#c9b18a; letter-spacing:.14em; font-size:10px; margin-bottom:3px; }
+.natgold-site .visit-map-brand strong { display:block; color:#f5f0e8; font-size:14px; line-height:1.3; }
+.natgold-site .visit-map-brand em { font-style:normal; color:#e1b36e; }
+.natgold-site .visit-map-mode { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:7px 10px; border:1px solid #705735; border-radius:999px; background:#252019; color:#e8c48d; font-size:11px; font-weight:650; }
+.natgold-site .visit-map-mode[aria-pressed=true] { background:#e1b36e; color:#17110a; }
+.natgold-site .visit-map-viewport { background:#242424; }
+.natgold-site .visit-map-card .visit-map { display:block; width:100%; height:clamp(270px,28vw,385px); border:0; border-radius:0; filter:grayscale(.95) brightness(.86) contrast(1.06); }
+.natgold-site .visit-map-card[data-original] .visit-map { filter:none; }
+.natgold-site .visit-map-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:14px 16px; border-top:1px solid #685134; }
+.natgold-site .visit-map-footer > div { min-width:0; flex:1 1 110px; }
+.natgold-site .visit-map-footer strong { display:block; color:#f5f0e8; font-size:14px; }
+.natgold-site .visit-map-footer small { display:block; color:#c5b9a6; font-size:12px; overflow-wrap:anywhere; }
+.natgold-site .visit-map-directions { display:inline-flex; align-items:center; gap:6px; padding:9px 12px; min-height:42px; background:#e1b36e; color:#17110a; font-size:12px; font-weight:750; border-radius:999px; text-decoration:none; }
+.natgold-site .visit-map-fallback { min-height:180px; display:grid; align-content:center; justify-items:center; gap:8px; text-align:center; padding:24px; background:#211c16; color:#e1b36e; }
+.natgold-site .visit-map-fallback p { margin:0; color:#c5b9a6; }
+.natgold-site .visit-map-card + .visit-campaign { grid-column:1/-1; }
+@media(min-width:760px) {
+  .natgold-site .visit-section:has(.visit-map-card) { grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); }
+  .natgold-site .visit-section:not(:has(.visit-map-card)) { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:759px) {
+  .natgold-site .visit-section { grid-template-columns:minmax(0,1fr); }
+  .natgold-site .visit-map-card .visit-map { height:290px; }
+  .natgold-site .visit-map-header,.natgold-site .visit-map-footer { padding:12px; }
+}

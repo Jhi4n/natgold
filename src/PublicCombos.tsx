@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Clock, Crown, Scissors } from 'lucide-react';
+import { ArrowUpRight, Check, Crown, Scissors } from 'lucide-react';
 import { useBusinessProfile } from './BusinessProfile';
 import { supabase } from './content';
 import { staticRoutes } from './routes';
@@ -43,7 +43,13 @@ function displayBenefits(combo: PublicCombo): Benefit[] {
   return [...all.filter(b=>benefitKey(b.label)==='tipo de corte'),...all.filter(b=>benefitKey(b.label)!=='tipo de corte')];
 }
 function benefitText(benefit: Benefit) {
-  return benefitKey(benefit.label)==='tipo de corte' && benefit.options.length ? 'Corte a elegir' : benefit.label;
+  const key=benefitKey(benefit.label);
+  if(key==='tipo de corte') return 'Corte a elegir';
+  if(key==='bebida') return 'Bebida';
+  if(key==='complemento' && benefit.options.length) {
+    return benefit.options.map((option,i)=>i===0?option:option.charAt(0).toLocaleLowerCase('es')+option.slice(1)).join(' o ');
+  }
+  return benefit.options.length ? `${benefit.label}: ${benefit.options.join(' o ')}` : benefit.label;
 }
 
 export function PublicCombos() {
@@ -95,18 +101,18 @@ export function PublicCombos() {
           <div className="public-combo-copy">
             <div className="public-combo-title"><h3>{combo.name}</h3><strong>{money.format(combo.price)}</strong></div>
             <p>{style.description}</p>
-            <div className="public-combo-meta"><span>Precio del paquete</span>{!!combo.duration_minutes&&<span><Clock size={15} aria-hidden="true"/>{combo.duration_minutes} min aprox.</span>}</div>
+            <div className="public-combo-meta"><span>Precio del paquete</span></div>
             <a className={combo.tier===2?'gold public-combo-cta':'outline public-combo-cta'} href={inquiry(whatsappUrl,combo.name)}>Elegir {combo.name.replace(/^Corte\s+/i,'')} <ArrowUpRight size={18} aria-hidden="true"/></a>
             <div className="public-combo-divider"/>
             <h4>¿Qué incluye?</h4>
             <ul className="public-combo-benefits">
-              {displayBenefits(combo).map((benefit,i)=><li key={i}><Check size={16} aria-hidden="true"/><span>{benefitText(benefit)}{benefit.options.length>0&&<small>{benefit.options.join(' o ')}</small>}</span></li>)}
+              {displayBenefits(combo).map((benefit,i)=><li key={i}><Check size={16} aria-hidden="true"/><span>{benefitText(benefit)}</span></li>)}
             </ul>
           </div>
         </article>;
       })}
     </div>
-    <p className="public-combos-footnote">Los tiempos son estimados. Las opciones se eligen durante la atención. {whatsappUrl?'Consulta disponibilidad por WhatsApp.':'Consulta disponibilidad antes de tu visita.'}</p></>}
+    </>}
   </section>;
 }
 
