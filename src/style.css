@@ -943,7 +943,12 @@ header > .icon {
   .hero-video-frame { width:min(57vw,83svh); right:2%; }
 }
 @media (max-width:759px) {
-  .hero-video-frame { top:0; bottom:14%; right:-6%; width:min(96vw,64svh); }
+  .hero-video-frame {
+    top:0; bottom:14%; left:0; right:0; margin-inline:auto; width:min(96vw,64svh);
+    -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 16%,#000 84%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 12%,#000 78%,transparent 100%);
+    mask-image:linear-gradient(to right,transparent 0%,#000 16%,#000 84%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 12%,#000 78%,transparent 100%);
+  }
+  .hero-video { object-position:50% 46%; }
   .hero-video-toggle { bottom:auto; top:90px; right:6%; }
 }
 @media (prefers-reduced-motion:reduce) {
