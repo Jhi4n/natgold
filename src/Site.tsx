@@ -7,6 +7,7 @@ import {
   PageIntro, ServiceCards, ServicePage, ServicesPage,
 } from './BusinessPages';
 import { BusinessProfile, useBusinessProfile } from './BusinessProfile';
+import { PublicCombos, ComboVisitIntent } from './PublicCombos';
 import { FromTheChair, Offers, useHighlights } from './Highlights';
 import { useDigitalTracking } from './DigitalImpact';
 import { GoldCampaignPublic } from './GoldCampaign';
@@ -191,6 +192,7 @@ function PublicSite({ path }: { path: string }) {
       case 'promotions': return <Promotions/>;
       case 'visit': return <>
         <PageIntro title={`Visítanos en ${config.city}`}><p>Planea tu visita a {name}.</p></PageIntro>
+        <ComboVisitIntent/>
         <VisitSection heading="Cómo llegar" showMap/>
       </>;
       case 'about': return <AboutPage/>;
@@ -340,7 +342,7 @@ function Home() {
           <h1>EL ESTILO<br/>SE <em>ESCULPE.</em></h1>
           <p>Cortes de precisión, cuidado de la barba y asesoramiento para encontrar tu propio estilo en {area}.</p>
           <div className="hero-actions">
-            <a className="gold" href="#servicios">Ver cortes <ArrowUpRight size={19} aria-hidden="true"/></a>
+            <a className="gold" href="#combos">Ver combos y precios <ArrowUpRight size={19} aria-hidden="true"/></a>
             <a className="outline" href={staticRoutes.visit}>Planear mi visita <ArrowUpRight size={18} aria-hidden="true"/></a>
           </div>
           <a className="hero-advice" href="#asesor">¿No sabes qué corte elegir? <span>Asesoramiento previo</span> <ArrowDown size={15} aria-hidden="true"/></a>
@@ -363,6 +365,7 @@ function Home() {
           {videoPaused || videoBlocked ? 'Reproducir video' : 'Pausar video'}
         </button>}
       </section>
+      <PublicCombos/>
       <section id="servicios" className="home-services">
         <div className="reveal public-section-heading">
           <div className="eyebrow">01 / NUESTROS SERVICIOS</div>

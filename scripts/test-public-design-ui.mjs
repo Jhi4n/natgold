@@ -15,7 +15,7 @@ try {
   await expect(desktop.locator('.site-header')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await expect(desktop.locator('.site-bottom-nav')).toBeHidden();
   await expect(desktopNav.getByRole('link',{name:'Fidelidad',exact:true})).toHaveAttribute('href','/fidelidad');
-  await expect(desktop.locator('.hero-actions').getByRole('link',{name:'Ver cortes'})).toHaveAttribute('href','#servicios');
+  await expect(desktop.locator('.hero-actions').getByRole('link',{name:'Ver combos y precios'})).toHaveAttribute('href','#combos');
   await expect(desktop.locator('.hero-advice')).toHaveAttribute('href','#asesor');
   await desktop.evaluate(()=>window.scrollTo(0,600));
   await expect(desktop.locator('.site-header')).toHaveAttribute('data-scrolled','');

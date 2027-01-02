@@ -3,6 +3,7 @@ import { ArrowUpRight, Clock, Instagram, MapPin, MessageCircle, Phone, Star } fr
 import { barbers, config, gallery, services } from './data';
 import { httpsUrl } from './content';
 import { useBusinessProfile } from './BusinessProfile';
+import { PublicCombos } from './PublicCombos';
 import { servicePath, staticRoutes } from './routes';
 
 export type Service = typeof services[number];
@@ -66,9 +67,10 @@ export function ServiceCards({ compact = false }: { compact?: boolean }) {
 export function ServicesPage() {
   return <>
     <PageIntro title="Servicios de barbería">
-      <p>Cortes de cabello, degradados y arreglo de barba en {area}. Explora los servicios antes de venir.</p>
+      <p>Elige una experiencia NATGOLD o descubre los estilos de corte, degradados y arreglo de barba en {area}.</p>
     </PageIntro>
-    <section className="page-section" aria-label="Catálogo de servicios"><ServiceCards/></section>
+    <PublicCombos/>
+    <section className="page-section" aria-label="Catálogo de servicios"><h2>Explora los estilos.</h2><ServiceCards/></section>
   </>;
 }
 
