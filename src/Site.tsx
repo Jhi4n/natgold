@@ -74,7 +74,7 @@ function SiteHeader({ path }: { path: string }) {
       }
     }}>
     <a href={path === staticRoutes.home ? '#inicio' : staticRoutes.home} className="brand" aria-label="NATGOLD, inicio" onClick={() => setMenuOpen(false)}>
-      NAT<span>GOLD</span><small>BARBERSHOP / EC</small>
+      <img className="brand-horizontal" src="/brand/natgold-horizontal.svg" alt="" width={1470} height={364} decoding="async"/>
     </a>
     <nav className="site-desktop-nav" aria-label="Navegación principal">
       {primaryNavigation.map(([label, href]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>{label}</a>)}
@@ -137,7 +137,7 @@ function SiteFooter({ path }: { path: string }) {
   const { address, hours } = useBusinessProfile();
   return <footer className="site-footer">
     <div>
-      <a href={staticRoutes.home} className="brand">NAT<span>GOLD</span><small>BARBERSHOP / EC</small></a>
+      <a href={staticRoutes.home} className="brand" aria-label="NATGOLD, inicio"><img className="brand-full" src="/brand/natgold-logo.svg" alt="" width={996} height={651} loading="lazy" decoding="async"/></a>
       <address>{address && <>{address}<br/></>}{area}, {config.country}</address>
       {hours && <p>{hours}</p>}
       <ContactLinks includeReviews/>

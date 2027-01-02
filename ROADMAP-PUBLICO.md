@@ -7,6 +7,7 @@ Estado al 2 de enero de 2027. [x] indica código implementado o verificación ex
 - [x] Barra superior transparente y fija; blur al hacer scroll.
 - [x] Navegación de escritorio y barra inferior móvil; Promos y Mi tarjeta.
 - [x] Refinamiento de espaciado y jerarquía en Inicio.
+- [x] Logotipo y monograma vectorizados desde la imagen de marca; barra superior, footer y favicon.
 - [ ] Validar continuidad, contraste y legibilidad en dispositivos reales.
 
 ## 2. Portada

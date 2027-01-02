@@ -1293,3 +1293,11 @@ header > .icon {
 .natgold-site .public-combo-benefits li > span { min-width:0; overflow-wrap:anywhere; }
 .natgold-site .public-combo-benefits li small { display:block; margin-top:2px; line-height:1.4; }
 @media (max-width:619px) { .natgold-site .public-combo-benefits li { font-size:14px; } }
+
+/* Identidad oficial NATGOLD: vectores transparentes, sin fuentes ni imágenes externas. */
+.natgold-site .site-header .brand { display:flex; align-items:center; width:clamp(132px,12vw,174px); min-width:0; line-height:1; }
+.natgold-site .brand-horizontal { display:block; width:100%; height:auto; max-height:49px; }
+.natgold-site .site-footer .brand { display:inline-flex; width:clamp(132px,15vw,188px); max-width:100%; }
+.natgold-site .brand-full { display:block; width:100%; height:auto; }
+@media(max-width:759px) { .natgold-site .site-header .brand { width:clamp(106px,32vw,140px); } .natgold-site .brand-horizontal { max-height:42px; } }
+@media(max-width:360px) { .natgold-site .site-header .brand { width:105px; } }
