@@ -955,3 +955,172 @@ header > .icon {
   .hero-video-frame,.hero-video-toggle { display:none; }
   .hero-art[data-video-active] .hero-shot { opacity:1; }
 }
+
+/* NATGOLD / Fase 1: sistema visual público. No modifica el panel. */
+.natgold-site {
+  --ng-ink:#101010; --ng-surface:#181716; --ng-cream:#f1ece3;
+  --ng-text:#f5f0e8; --ng-muted:#b8b2a8; --ng-line:#38332d;
+  --gold:#e1b36e; --ng-gold-dark:#78501d;
+  --ng-display:Impact,'Arial Narrow','Roboto Condensed',sans-serif;
+  --ng-body:Inter,Manrope,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --ng-gutter:clamp(20px,5.5vw,106px);
+  --ng-section-space:clamp(52px,6.4vw,112px);
+  --ng-radius:16px; --ng-header-height:74px;
+  font-family:var(--ng-body); font-size:15px; line-height:1.5;
+  color:var(--ng-text); background:var(--ng-ink);
+}
+.natgold-site main :is(h1,h2):not(.ops *) {
+  font-family:var(--ng-display); font-weight:900; letter-spacing:-.018em;
+  line-height:.98; margin:0 0 18px; text-transform:uppercase;
+}
+.natgold-site main h2:not(.ops *) { font-size:clamp(36px,5.5vw,86px); }
+.natgold-site main h3:not(.ops *) { font-family:var(--ng-body); line-height:1.2; letter-spacing:-.025em; font-weight:750; }
+.natgold-site main p:not(.ops *) { font-size:clamp(14px,1.1vw,17px); line-height:1.65; }
+.natgold-site .eyebrow { font-family:var(--ng-body); font-size:11px; font-weight:750; line-height:1.5; letter-spacing:.18em; margin-bottom:14px; }
+.natgold-site .light { background:var(--ng-cream); color:#171613; --gold:var(--ng-gold-dark); }
+.natgold-site .light :is(p,small):not(.advisor *):not(.video-card *) { color:#59534a; }
+.natgold-site .light .style-media small { color:#ffdfa9; }
+.natgold-site .light .advisor { --gold:#e1b36e; }
+.natgold-site .light .advisor :is(p,small) { color:#c6bfb5; }
+.natgold-site .gold:not(.ops *),.natgold-site .outline:not(.ops *) {
+  border-radius:999px; font-family:var(--ng-body); font-weight:700; font-size:14px;
+  letter-spacing:0; min-height:46px; text-decoration:none;
+}
+.natgold-site .gold:not(.ops *):not(:disabled) {
+  background:linear-gradient(105deg,#c99551,#f0c989 55%,#d7a765);
+  border:1px solid #f4ce91; color:#17110a;
+}
+.natgold-site .outline:not(.ops *) { border-color:#88734f; }
+.natgold-site .light .outline:not(.advisor *) { border-color:#927b55; }
+.natgold-site .rail > .service,.natgold-site .style-rail .style-card,
+.natgold-site .business-grid > .service,.natgold-site .business-card,
+.natgold-site .video-card,.natgold-site .promo-poster { border-radius:var(--ng-radius); }
+.natgold-site .rail { gap:clamp(12px,1.6vw,22px); }
+.natgold-site :is(section[id],#asesor,#reserva) { scroll-margin-top:calc(var(--ng-header-height) + 18px); }
+.natgold-site .hero { scroll-margin-top:0; }
+.home-site main > section:not(.hero):not(.ops-gold-public),
+.home-site main > #reserva > .visit-section {
+  padding:var(--ng-section-space) var(--ng-gutter);
+}
+.natgold-site .page-intro,.natgold-site .page-section,.natgold-site .site-footer { padding-inline:var(--ng-gutter); }
+.natgold-site .public-section-heading { max-width:64ch; margin-bottom:24px; }
+.natgold-site .public-section-heading p { margin-bottom:0; }
+
+/* Header fijo: conserva enlaces reales y se oculta el menú móvil en desktop. */
+.natgold-site .site-header {
+  position:fixed; z-index:40; inset:0 0 auto; width:100%;
+  min-height:var(--ng-header-height); padding:12px var(--ng-gutter);
+  display:flex; align-items:center; justify-content:space-between; gap:clamp(12px,2vw,30px);
+  border-bottom:1px solid transparent;
+  background:linear-gradient(180deg,#101010f0,#101010c7);
+  transition:background-color .25s ease,border-color .25s ease,box-shadow .25s ease;
+}
+.natgold-site .site-header[data-scrolled],.natgold-site .site-header[data-menu-open],.natgold-site.inner-site .site-header {
+  background:#101010ed; border-color:#ffffff19; box-shadow:0 4px 24px #0003;
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+}
+.natgold-site .site-header .brand { flex:none; font-size:27px; color:var(--ng-text); letter-spacing:-1.5px; }
+.natgold-site .site-header .brand small { font-family:var(--ng-body); font-weight:650; font-size:8px; letter-spacing:2.7px; }
+.natgold-site .site-desktop-nav {
+  position:static; inset:auto; width:auto; padding:0; border:0; background:transparent;
+  display:flex; flex:1; align-items:center; justify-content:center; gap:clamp(12px,1.35vw,24px); min-width:0;
+}
+.natgold-site .site-desktop-nav a {
+  position:relative; flex:none; padding:12px 0; color:#d4d0c8; font-size:13px; font-weight:600;
+  white-space:nowrap; text-decoration:none;
+}
+.natgold-site .site-desktop-nav a:hover,.natgold-site .site-desktop-nav a[aria-current=page] { color:#f0c989; }
+.natgold-site .site-desktop-nav a[aria-current=page]::after {
+  content:''; position:absolute; bottom:3px; left:0; right:0; height:2px; border-radius:2px; background:#e1b36e;
+}
+.natgold-site .site-header-actions { display:flex; align-items:center; gap:9px; flex:none; }
+.natgold-site .site-whatsapp {
+  display:grid; place-items:center; width:44px; height:44px;
+  border:1px solid #ffffff30; border-radius:50%; color:#f3efe7;
+}
+.natgold-site .site-visit-cta {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px;
+  padding:8px 16px; border:1px solid #f4ce91; border-radius:999px;
+  color:#18130c; background:linear-gradient(105deg,#c99551,#f0c989 55%,#d7a765);
+  text-decoration:none; font-size:13px; font-weight:750; white-space:nowrap;
+}
+.natgold-site .site-menu-toggle { display:none; }
+.natgold-site .site-mobile-nav { display:none; }
+.natgold-site.inner-site main { padding-top:var(--ng-header-height); }
+.natgold-site .hero { padding-inline:var(--ng-gutter); padding-top:calc(var(--ng-header-height) + 32px); }
+.natgold-site .hero-copy { max-width:850px; }
+.natgold-site .hero h1 { font-size:clamp(68px,8.6vw,150px); line-height:.91; margin-bottom:22px; }
+.natgold-site .hero-copy > p { max-width:49ch; color:#d1ccc4; margin:0 0 24px; }
+.natgold-site .hero-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.natgold-site .hero-actions > a { width:auto; min-width:180px; max-width:none; min-height:52px; margin:0; padding:12px 20px; }
+.natgold-site .hero-actions > .outline { background:#10101065; color:#f5f0e8; }
+.natgold-site .hero-advice {
+  display:inline-flex; align-items:center; gap:7px; flex-wrap:wrap; max-width:100%; min-height:44px; margin-top:10px;
+  color:#c9c2b6; font-size:13px; text-decoration:none;
+}
+.natgold-site .hero-advice span { color:#e1b36e; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.natgold-site .hero-advice svg { flex:none; color:#e1b36e; }
+.natgold-site .home-services { background:#151413; border-top:1px solid #ffffff12; }
+.natgold-site .home-services .rail > .service { background:#1b1916; border:1px solid #52412c; min-height:0; }
+.natgold-site .home-services .service-copy { padding:clamp(16px,2vw,24px); }
+.natgold-site .home-services .service-copy h3 { font-size:clamp(19px,1.7vw,24px); }
+.natgold-site .home-services .service-copy p { font-size:14px; color:#bfb9af; }
+.natgold-site .home-services .service-copy .business-action { font-size:13px; }
+@media (prefers-reduced-motion:no-preference) {
+  .natgold-site[data-hero-intro] .site-header > :is(.site-desktop-nav,.site-header-actions) {
+    animation:ng-header-in .65s ease-out .4s both;
+  }
+  @keyframes ng-header-in { from {opacity:0} to {opacity:1} }
+  .natgold-site :is(.site-visit-cta,.hero-actions a,.site-whatsapp) { transition:filter .2s ease,background-color .2s ease; }
+  .natgold-site :is(.site-visit-cta,.hero-actions a,.site-whatsapp):hover { filter:brightness(1.13); }
+}
+@media (min-width:1120px) {
+  .natgold-site .site-mobile-nav { display:none!important; }
+  .natgold-site .home-services .rail > .service { flex-basis:calc((100% - 44px)/3); }
+}
+@media (max-width:1119px) {
+  .natgold-site .site-desktop-nav { display:none; }
+  .natgold-site .site-header { gap:12px; }
+  .natgold-site .site-header-actions { margin-left:auto; }
+  .natgold-site .site-menu-toggle { display:grid; place-items:center; flex:none; width:44px; height:44px; }
+  .natgold-site .site-mobile-nav:not([hidden]) {
+    display:block; position:absolute; top:100%; left:var(--ng-gutter); right:var(--ng-gutter);
+    width:auto; max-height:calc(100dvh - var(--ng-header-height) - 16px); overflow-y:auto;
+    background:#191817; border:1px solid #655039; border-radius:14px; padding:8px;
+    box-shadow:0 16px 40px #0008;
+  }
+  .natgold-site .site-mobile-nav a { font-size:14px; border-bottom:1px solid #ffffff14; text-decoration:none; color:#f3efe7; }
+  .natgold-site .site-mobile-nav a[aria-current=page] { color:#e1b36e; }
+  .natgold-site .site-menu-secondary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin:8px 0; }
+  .natgold-site .site-menu-secondary a { min-height:44px; font-size:12px; border:0; border-radius:8px; background:#ffffff08; padding:9px; }
+}
+@media (max-width:759px) {
+  .natgold-site { --ng-header-height:66px; --ng-gutter:clamp(16px,5.2vw,30px); }
+  .natgold-site .site-header { padding:9px var(--ng-gutter); gap:8px; }
+  .natgold-site .site-header .brand { font-size:23px; }
+  .natgold-site .site-header .brand small { font-size:7px; letter-spacing:1.7px; margin-top:6px; }
+  .natgold-site .site-header .site-whatsapp { display:none; }
+  .natgold-site .site-visit-cta { min-height:42px; padding:8px 11px; font-size:11px; }
+  .natgold-site .site-visit-cta svg { display:none; }
+  .natgold-site .site-menu-toggle { width:42px; height:42px; }
+  .natgold-site .hero { padding-top:calc(var(--ng-header-height) + 40px); padding-bottom:max(16px,env(safe-area-inset-bottom)); }
+  .natgold-site .hero h1 { font-size:clamp(36px,12.8vw,84px); margin-bottom:14px; }
+  .natgold-site .hero-copy > p { margin:0 0 15px; font-size:14px; }
+  .natgold-site .hero-actions { gap:8px; }
+  .natgold-site .hero-actions > a { flex:1 1 130px; min-width:0; min-height:46px; padding:10px 12px; font-size:13px; }
+  .natgold-site .hero-actions > a svg { flex:none; width:15px; }
+  .natgold-site .hero-advice { font-size:12px; line-height:1.4; margin-top:5px; }
+  .natgold-site .hero .vertical { display:none; }
+  .natgold-site .hero-video-toggle { top:calc(var(--ng-header-height) + 12px); }
+  .natgold-site .home-services .rail > .service { flex-basis:84%; }
+}
+@media (max-width:360px) {
+  .natgold-site .site-visit-cta { max-width:114px; white-space:normal; text-align:center; line-height:1.2; }
+  .natgold-site .site-header .brand { font-size:21px; }
+}
+@media (max-height:560px) {
+  .natgold-site .hero { min-height:100svh; padding-bottom:14px; }
+  .natgold-site .hero h1 { font-size:clamp(30px,min(12vw,13vh),70px); margin-bottom:8px; }
+  .natgold-site .hero-copy > p { margin-bottom:10px; }
+  .natgold-site .hero-advice { margin-top:2px; }
+}

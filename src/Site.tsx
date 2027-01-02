@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Menu, Scissors, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, CalendarDays, Menu, MessageCircle, Scissors, X } from 'lucide-react';
 import { config } from './data';
 import { resolveRoute, staticRoutes } from './routes';
 import {
@@ -18,30 +18,82 @@ import { Visit } from './Visit';
 const navigation = [
   ['Servicios', staticRoutes.services], ['Barberos', staticRoutes.barbers], ['Galería', staticRoutes.gallery],
   ['Promociones', staticRoutes.promotions], ['Visítanos', staticRoutes.visit], ['Nosotros', staticRoutes.about],
-  ['Contacto', staticRoutes.contact],
+  ['Contacto', staticRoutes.contact], ['Fidelidad', staticRoutes.loyalty],
+  ['Mi estilo', `${staticRoutes.home}#estilos`],
+] as const;
+
+const primaryNavigation = [
+  ['Inicio', staticRoutes.home],
+  ['Cortes', staticRoutes.services],
+  ['Mi estilo', `${staticRoutes.home}#estilos`],
+  ['Barberos', staticRoutes.barbers],
+  ['Fidelidad', staticRoutes.loyalty],
+  ['Promociones', staticRoutes.promotions],
 ] as const;
 
 function SiteHeader({ path }: { path: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const { whatsappUrl } = useBusinessProfile();
+  const visitHref = whatsappUrl
+    ? `${whatsappUrl}?text=${encodeURIComponent('Hola NATGOLD, quisiera consultar disponibilidad para mi próximo corte.')}`
+    : staticRoutes.visit;
+  const visitLabel = whatsappUrl ? 'Agendar por WhatsApp' : 'Planear visita';
 
-  return <header className="site-header" onKeyDown={event => {
-    if (event.key === 'Escape' && menuOpen) {
-      setMenuOpen(false);
-      menuButton.current?.focus();
-    }
-  }}>
-    <a href={path === staticRoutes.home ? '#inicio' : staticRoutes.home} className="brand" onClick={() => setMenuOpen(false)}>
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 28);
+    const desktop = window.matchMedia('(min-width: 1120px)');
+    const closeOnDesktop = () => { if (desktop.matches) setMenuOpen(false); };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      window.removeEventListener('scroll', update);
+      desktop.removeEventListener('change', closeOnDesktop);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [menuOpen]);
+
+  return <header ref={header} className="site-header" data-scrolled={scrolled ? '' : undefined}
+    data-menu-open={menuOpen ? '' : undefined} onKeyDown={event => {
+      if (event.key === 'Escape' && menuOpen) {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }}>
+    <a href={path === staticRoutes.home ? '#inicio' : staticRoutes.home} className="brand" aria-label="NATGOLD, inicio" onClick={() => setMenuOpen(false)}>
       NAT<span>GOLD</span><small>BARBERSHOP / EC</small>
     </a>
-    <button ref={menuButton} className="icon" type="button" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
+    <nav className="site-desktop-nav" aria-label="Navegación principal">
+      {primaryNavigation.map(([label, href]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>{label}</a>)}
+    </nav>
+    <div className="site-header-actions">
+      {whatsappUrl && <a className="site-whatsapp" href={whatsappUrl} aria-label="WhatsApp de NATGOLD"><MessageCircle size={19} aria-hidden="true"/></a>}
+      <a className="site-visit-cta" href={visitHref}><CalendarDays size={16} aria-hidden="true"/><span>{visitLabel}</span></a>
+    </div>
+    <button ref={menuButton} className="icon site-menu-toggle" type="button" aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
       aria-expanded={menuOpen} aria-controls="site-navigation" onClick={() => setMenuOpen(open => !open)}>
       {menuOpen ? <X aria-hidden="true"/> : <Menu aria-hidden="true"/>}
     </button>
-    <nav id="site-navigation" className="site-nav" aria-label="Navegación principal" hidden={!menuOpen}>
-      {navigation.map(([label, href]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>
+    <nav id="site-navigation" className="site-nav site-mobile-nav" aria-label="Navegación móvil" hidden={!menuOpen}>
+      {primaryNavigation.map(([label, href]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
         {label}<ArrowUpRight size={16} aria-hidden="true"/>
       </a>)}
+      <div className="site-menu-secondary">
+        {navigation.filter(([,href]) => !primaryNavigation.some(([,primaryHref]) => primaryHref === href)).map(([label, href]) =>
+          <a key={href} href={href} onClick={() => setMenuOpen(false)}>{label}<ArrowUpRight size={14} aria-hidden="true"/></a>)}
+      </div>
+      {whatsappUrl && <a href={whatsappUrl} onClick={() => setMenuOpen(false)}>WhatsApp <MessageCircle size={16} aria-hidden="true"/></a>}
     </nav>
   </header>;
 }
@@ -118,7 +170,7 @@ function PublicSite({ path }: { path: string }) {
     }
   })();
 
-  return <div className="inner-site">
+  return <div className="natgold-site inner-site">
     <SiteHeader path={path}/>
     <main>{page}</main>
     <SiteFooter path={path}/>
@@ -232,7 +284,7 @@ function Home() {
     }
   }
 
-  return <div ref={root} data-hero-intro={heroIntro ? '' : undefined}
+  return <div ref={root} className="natgold-site home-site" data-hero-intro={heroIntro ? '' : undefined}
     onFocusCapture={heroIntro ? () => setHeroIntro(false) : undefined}>
     <SiteHeader path={staticRoutes.home}/>
     <main>
@@ -252,9 +304,12 @@ function Home() {
         <div className="hero-copy">
           <div className="eyebrow">{name} / {area}</div>
           <h1>EL ESTILO<br/>SE <em>ESCULPE.</em></h1>
-          <p>Cortes de cabello y arreglo de barba en {area}.</p>
-          <a className="gold" href="#asesor">Asesoramiento previo <ArrowUpRight aria-hidden="true"/></a>
-          <a className="discover" href="#servicios"><ArrowDown size={16} aria-hidden="true"/> DESCUBRE NATGOLD</a>
+          <p>Cortes de precisión, cuidado de la barba y asesoramiento para encontrar tu propio estilo en {area}.</p>
+          <div className="hero-actions">
+            <a className="gold" href="#servicios">Ver cortes <ArrowUpRight size={19} aria-hidden="true"/></a>
+            <a className="outline" href={staticRoutes.visit}>Planear mi visita <ArrowUpRight size={18} aria-hidden="true"/></a>
+          </div>
+          <a className="hero-advice" href="#asesor">¿No sabes qué corte elegir? <span>Asesoramiento previo</span> <ArrowDown size={15} aria-hidden="true"/></a>
         </div>
         <span className="vertical">THE ART OF THE CUT / 01</span>
         {videoRequested && (videoStarted || videoPaused || videoBlocked) && <button
@@ -275,9 +330,10 @@ function Home() {
         </button>}
       </section>
       <section id="servicios" className="home-services">
-        <div className="reveal">
+        <div className="reveal public-section-heading">
+          <div className="eyebrow">01 / NUESTROS SERVICIOS</div>
           <h2>CORTES Y <em>BARBA.</em></h2>
-          <p>Explora los servicios antes de venir a la barbería.</p>
+          <p>Encuentra el corte que se adapta a tu estilo. Conoce los servicios antes de visitarnos.</p>
         </div>
         <ServiceCards compact/>
         <ActionLink href={staticRoutes.services} secondary>Ver todos los servicios</ActionLink>
