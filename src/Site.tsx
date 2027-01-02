@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, CalendarDays, CreditCard, House, Menu, MessageCircle, ScanFace, Scissors, Sparkles, Tag, X } from 'lucide-react';
 import { config } from './data';
+import { httpsUrl } from './content';
 import { resolveRoute, staticRoutes } from './routes';
 import {
   AboutPage, ActionLink, area, BarbersPage, ContactLinks, ContactPage, GalleryPage,
-  PageIntro, ServiceCards, ServicePage, ServicesPage,
+  PageIntro, ServicePage, ServicesPage,
 } from './BusinessPages';
 import { BusinessProfile, useBusinessProfile } from './BusinessProfile';
 import { PublicCombos, ComboVisitIntent } from './PublicCombos';
@@ -366,28 +367,32 @@ function Home() {
         </button>}
       </section>
       <PublicCombos/>
-      <section id="servicios" className="home-services">
-        <div className="reveal public-section-heading">
-          <div className="eyebrow">01 / NUESTROS SERVICIOS</div>
-          <h2>CORTES Y <em>BARBA.</em></h2>
-          <p>Encuentra el corte que se adapta a tu estilo. Conoce los servicios antes de visitarnos.</p>
-        </div>
-        <ServiceCards compact/>
-        <ActionLink href={staticRoutes.services} secondary>Ver todos los servicios</ActionLink>
+      <section className="home-club-entry" id="club" aria-labelledby="home-club-title">
+        <div className="home-club-icon"><CreditCard size={30} strokeWidth={1.5} aria-hidden="true"/></div>
+        <div><div className="eyebrow">NATGOLD / TU ESPACIO</div><h2 id="home-club-title">TU ESTILO. <em>TU TARJETA.</em></h2>
+          <p>Consulta tus visitas y los beneficios de fidelidad que estén disponibles para ti.</p></div>
+        <ActionLink href={staticRoutes.loyalty} secondary>Ver mi tarjeta</ActionLink>
       </section>
-      <div id="reserva"><VisitSection/></div>
       <StyleFinder favorites={favorites} onToggle={toggleFavorite}/>
-      <FromTheChair videos={highlights.videos} featured={highlights.featured} linkToGallery/>
-      <section id="ambiente" className="ambiente">
-        <div className="reveal">
-          <h2>CONOCE <em>NATGOLD.</em></h2>
-          <p>Una barbería en {area}. Ven con un corte en mente o conversa con el equipo sobre tu estilo.</p>
-          <ActionLink href={staticRoutes.barbers} secondary>Conoce a los barberos</ActionLink>
+      <section id="ambiente" className="home-team-entry" aria-labelledby="home-team-title">
+        <div className="home-team-copy"><div className="eyebrow">NATGOLD / EL OFICIO</div>
+          <h2 id="home-team-title">DETRÁS <em>DEL CORTE.</em></h2>
+          <p>Conoce nuestra barbería y el trabajo del equipo. Comparte tus ideas con tu barbero antes de empezar.</p>
+          <div className="home-inline-actions"><ActionLink href={staticRoutes.barbers}>Conoce a los barberos</ActionLink><ActionLink href={staticRoutes.gallery} secondary>Ver galería</ActionLink></div>
         </div>
+        <img src="/services/corte.jpg" alt="" loading="lazy" decoding="async" width={480} height={360}/>
+        <small className="home-team-reference">Imagen de referencia</small>
       </section>
+      {highlights.videos.some(video=>httpsUrl(video.url))&&<FromTheChair videos={highlights.videos} featured={highlights.featured} linkToGallery/>}
+      <div className="home-promotions-group">
+        {highlights.offers.length>0?<Offers offers={highlights.offers} linkToPage/>:<section id="ofertas" className="home-promotions-entry">
+          <div><div className="eyebrow">NATGOLD / BENEFICIOS</div><h2>PROMOCIONES <em>Y SORTEOS.</em></h2><p>Consulta las campañas y condiciones de participación.</p></div>
+          <ActionLink href={staticRoutes.promotions} secondary>Ver promociones</ActionLink>
+        </section>}
+        <GoldCampaignPublic/>
+      </div>
       <Ritual visitHref={staticRoutes.visit}/>
-      <Offers offers={highlights.offers} linkToPage/>
-      <GoldCampaignPublic/>
+      <div id="reserva"><VisitSection showMap/></div>
     </main>
     <SiteFooter path={staticRoutes.home}/>
     <SiteBottomNav path={staticRoutes.home}/>

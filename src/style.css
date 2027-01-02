@@ -1218,3 +1218,93 @@ header > .icon {
   .natgold-site .public-combo-media { aspect-ratio:16/8; }
   .natgold-site .public-combo-title strong { font-size:36px; }
 }
+
+/* Fase 2.1 — ritmo editorial, paquetes compactos y una sola ruta de exploración. */
+.home-site { --ng-section-space:clamp(40px,5vw,80px); }
+.natgold-site .site-desktop-nav a { font-size:14px; }
+.natgold-site .hero-copy > p { color:#e0dbd3; text-shadow:0 1px 8px #000b; }
+.natgold-site .public-combos-heading { margin-bottom:26px; }
+.natgold-site .public-combo-media { aspect-ratio:16/8; }
+.natgold-site .public-combo-copy { padding:clamp(16px,1.7vw,23px); }
+.natgold-site .public-combo-copy > p { margin:7px 0 10px; }
+.natgold-site .public-combo-meta { margin-bottom:14px; }
+.natgold-site .public-combo-cta { margin:0; }
+.natgold-site .public-combo-divider { margin:15px 0 12px; }
+.natgold-site .public-combo-copy h4 { margin-bottom:9px; }
+.natgold-site .public-combo-benefits { margin:0; gap:8px; }
+.natgold-site .public-combo-comparison {
+  max-width:1360px; margin:22px auto 0; border:1px solid #55452e; border-radius:var(--ng-radius); background:#191714;
+}
+.natgold-site .public-combo-comparison summary {
+  display:flex; justify-content:space-between; align-items:center; gap:12px; padding:15px 19px; min-height:58px;
+  color:#f1c886; cursor:pointer; list-style:none; font-weight:750; font-size:15px;
+}
+.natgold-site .public-combo-comparison summary::-webkit-details-marker { display:none; }
+.natgold-site .public-combo-comparison summary small { font-size:12px; font-weight:400; color:#bcb4a7; margin-top:3px; }
+.natgold-site .public-combo-comparison[open] summary svg { transform:rotate(180deg); }
+.natgold-site .public-combo-table-scroll { overflow-x:auto; padding:0 12px 12px; }
+.natgold-site .public-combo-table-scroll table { width:100%; min-width:490px; border-collapse:collapse; font-size:13px; }
+.natgold-site .public-combo-table-scroll caption { text-align:left; color:#bcb4a7; font-size:12px; padding:8px; }
+.natgold-site .public-combo-table-scroll :is(th,td) { padding:12px 10px; border-bottom:1px solid #ffffff12; text-align:center; vertical-align:middle; }
+.natgold-site .public-combo-table-scroll th:first-child { text-align:left; min-width:120px; }
+.natgold-site .public-combo-table-scroll thead th { color:#f1c886; }
+.natgold-site .public-combo-table-scroll td svg { display:inline-block; color:#e1b36e; vertical-align:middle; }
+.natgold-site .public-combo-table-scroll td svg.lucide-minus { color:#77716a; }
+.natgold-site .public-combo-table-scroll small { font-size:11px; margin-top:5px; color:#c3bbae; }
+.natgold-site .public-combos-footnote { margin-top:14px; font-size:12px!important; }
+.home-site .home-club-entry {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:24px;
+  background:linear-gradient(105deg,#171411,#251d13); border-block:1px solid #e1b36e25;
+  padding-block:clamp(25px,3.3vw,48px)!important;
+}
+.home-site .home-club-entry h2 { font-size:clamp(27px,3.2vw,48px); margin:0 0 8px; }
+.home-site .home-club-entry .eyebrow { margin-bottom:8px; }
+.home-site .home-club-entry p { margin:0; color:#c9c1b5; }
+.home-club-icon { width:64px; height:64px; display:grid; place-items:center; border:1px solid #e1b36e55; border-radius:16px; color:#e1b36e; background:#e1b36e0c; }
+.home-site .home-club-entry .business-action { margin:0; width:auto; }
+.natgold-site #servicios.style-section-heading { scroll-margin-top:calc(var(--ng-header-height) + 18px); }
+.home-site .style-section-heading p { margin-bottom:4px; }
+.home-site .style-section-links { display:flex; flex-wrap:wrap; gap:4px 24px; }
+.home-site .style-section-layout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:clamp(24px,3vw,48px); align-items:start; margin-top:18px; }
+.home-site .style-catalog-area { min-width:0; }
+.home-site .style-catalog-area .chips { margin-top:0; }
+.home-site .style-section-layout .style-advisor { margin-top:0; max-width:none; }
+.home-site .style-section-layout .style-rail > article { flex-basis:calc((100% - 16px)/2); }
+.home-site .home-team-entry { position:relative; display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:center; gap:clamp(24px,4vw,64px); background:#151413; }
+.home-site .home-team-entry > img { width:100%; height:auto; aspect-ratio:16/10; object-fit:cover; border-radius:var(--ng-radius); }
+.home-site .home-team-reference { position:absolute; bottom:calc(var(--ng-section-space) + 12px); right:calc(var(--ng-gutter) + 14px); padding:3px 8px; border-radius:6px; background:#101010cf; color:#f5f0e8; font-size:10px; }
+.home-site .home-inline-actions { display:flex; gap:10px; flex-wrap:wrap; }
+.home-site .home-inline-actions .business-action { margin:0; width:auto; }
+.home-site .home-promotions-group { padding:var(--ng-section-space) var(--ng-gutter); background:#1a1611; border-top:1px solid #e1b36e20; }
+.home-site .home-promotions-group > section { padding:0; background:transparent; color:var(--ng-text); --gold:#e1b36e; }
+.home-site .home-promotions-group .home-promotions-entry { display:flex; align-items:center; justify-content:space-between; gap:24px; }
+.home-site .home-promotions-group .home-promotions-entry h2 { font-size:clamp(32px,4.5vw,64px); margin-bottom:10px; }
+.home-site .home-promotions-group .home-promotions-entry p { color:#c9c1b5; margin:0; }
+.home-site .home-promotions-group .home-promotions-entry .business-action { width:auto; margin:0; flex-shrink:0; }
+.home-site .home-promotions-group .ops-gold-public { margin:22px 0 0; padding:clamp(18px,2.6vw,34px); max-width:none; border:1px solid #e1b36e40; border-radius:var(--ng-radius); background:#241c13; }
+.home-site .home-promotions-group .light > p { color:#c9c1b5; }
+.home-site .ritual-list { max-width:100%; }
+.home-site .ritual-category { max-width:960px; }
+.home-site .visit-section:has(.visit-map) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.home-site .visit-section .visit-campaign { grid-column:1/-1; }
+@media(max-width:1000px) {
+  .home-site .style-section-layout { grid-template-columns:minmax(0,1fr); }
+  .home-site .style-section-layout .style-advisor { max-width:650px; }
+  .home-site .style-section-layout .style-rail > article { flex-basis:calc((100% - 32px)/3); }
+}
+@media(max-width:759px) {
+  .home-site .home-club-entry { grid-template-columns:auto minmax(0,1fr); gap:14px; }
+  .home-site .home-club-entry .business-action { grid-column:2; }
+  .home-club-icon { width:48px; height:48px; border-radius:12px; }
+  .home-site .style-section-layout .style-rail > article { flex-basis:72%; }
+  .home-site .home-team-entry { grid-template-columns:minmax(0,1fr); }
+  .home-site .home-promotions-group .home-promotions-entry { display:grid; }
+  .home-site .visit-section:has(.visit-map) { grid-template-columns:minmax(0,1fr); }
+  .home-site .visit-section .visit-map { min-height:250px; height:290px; }
+}
+@media(max-width:619px) {
+  .natgold-site .public-combo-media { aspect-ratio:16/7; }
+  .natgold-site .public-combo-benefits { gap:7px; }
+  .natgold-site .public-combo-copy > p { margin-bottom:7px; }
+  .natgold-site .public-combo-comparison summary { font-size:14px; }
+}

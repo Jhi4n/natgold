@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, Check, Heart } from 'lucide-react';
 import { styles } from './data';
+import { staticRoutes } from './routes';
 
 const photos: Record<string, string> = {
   Fade: '/services/fade.jpg',
@@ -35,12 +36,13 @@ export function StyleFinder({ favorites, onToggle }: Props) {
 
   return (
     <section id="estilos" className="light style-finder">
-      <div className="reveal">
-        <div className="eyebrow">02 / TU IDENTIDAD</div>
+      <div id="servicios" className="reveal style-section-heading">
+        <div className="eyebrow">NATGOLD / TU IDENTIDAD</div>
         <h2>NO ES SOLO<br/>UN <em>CORTE.</em></h2>
-        <p>Explora estilos y guarda tus favoritos para tu cita.</p>
-        <a className="advisor-link" href="#asesor">Ayúdame a elegir <ArrowDown size={16}/></a>
+        <p>Explora estilos, guarda tus favoritos y encuentra el corte que va contigo.</p>
+        <div className="style-section-links"><a className="advisor-link" href="#asesor">Ayúdame a elegir <ArrowDown size={16}/></a><a className="advisor-link" href={staticRoutes.services}>Ver todos los servicios <ArrowRight size={16}/></a></div>
       </div>
+      <div className="style-section-layout"><div className="style-catalog-area">
       <div className="chips style-filters" role="group" aria-label="Filtrar estilos">
         {['Todos', ...Object.keys(photos)].map(filter => (
           <button key={filter} aria-pressed={!onlyFavorites && category === filter}
@@ -76,7 +78,9 @@ export function StyleFinder({ favorites, onToggle }: Props) {
           })}
         </div>
       ) : <p>Guarda un estilo del catálogo para verlo aquí.</p>}
+      </div>
       <StyleAdvisor favorites={favorites} onToggle={onToggle}/>
+      </div>
     </section>
   );
 }

@@ -12,3 +12,11 @@
 - [ ] Reserva real con disponibilidad y confirmación (fase futura).
 
 La publicación sigue los combos activos de precio fijo y tier 1–3, solicitados para la web. No se alteraron precios, ventas, comisiones ni licencias. La interfaz no publica precios estáticos si falla la consulta. Los tiempos son estimados y las elecciones de un grupo son alternativas, no todos los componentes a la vez.
+
+## Fase 2.1 — refinamiento visual
+
+- Tarjetas con cuatro beneficios destacados derivados de la consulta pública y CTA antes del detalle.
+- Tabla comparativa desplegable con todos los beneficios, opciones, precios y duración reales. No se supone que VIP incluya todos los beneficios de Premium.
+- Inicio reorganizado: experiencias, acceso a tarjeta existente, explorador y asesoría juntos, equipo/galería, promociones y Cliente de Oro agrupados, cuidado y ubicación al final.
+- Galería de videos se muestra en Inicio solo cuando hay publicaciones válidas; su ruta sigue disponible. Se elimina la segunda escultura como fondo. Fotos de referencia siguen identificadas. No se cambia ningún permiso, venta, precio ni regla de fidelidad.
+- Validación visual, build, dispositivos reales y fotografías propias pendientes.
