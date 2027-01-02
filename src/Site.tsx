@@ -74,7 +74,7 @@ function SiteHeader({ path }: { path: string }) {
       }
     }}>
     <a href={path === staticRoutes.home ? '#inicio' : staticRoutes.home} className="brand" aria-label="NATGOLD, inicio" onClick={() => setMenuOpen(false)}>
-      <img className="brand-horizontal" src="/brand/natgold-horizontal.svg" alt="" width={1470} height={364} decoding="async"/>
+      <img className="brand-horizontal" src="/brand/natgold-horizontal.svg" alt="" width={1530} height={364} decoding="async"/>
     </a>
     <nav className="site-desktop-nav" aria-label="Navegación principal">
       {primaryNavigation.map(([label, href]) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>{label}</a>)}
