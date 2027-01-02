@@ -347,8 +347,14 @@ function Home() {
           <p>Cortes de precisión, cuidado de la barba y asesoramiento para encontrar tu propio estilo en {area}.</p>
           <div className="hero-actions">
             <a className="gold" href="#combos">Ver combos y precios <ArrowUpRight size={19} aria-hidden="true"/></a>
-            {heroWhatsAppHref ? <a className="outline" href={heroWhatsAppHref} target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp <MessageCircle size={18} aria-hidden="true"/></a>
-              : <a className="outline" href={staticRoutes.contact}>Contáctanos <ArrowUpRight size={18} aria-hidden="true"/></a>}
+            <a className="outline hero-whatsapp-cta" href={heroWhatsAppHref || staticRoutes.contact}
+              target={heroWhatsAppHref ? '_blank' : undefined} rel={heroWhatsAppHref ? 'noopener noreferrer' : undefined}
+              aria-label={heroWhatsAppHref ? 'Escríbenos por WhatsApp' : 'WhatsApp pendiente de configurar; ver información de contacto'}>
+              <svg className="hero-whatsapp-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.149-.67.149-.198.297-.767.967-.94 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.447-.52.149-.174.198-.298.297-.496.099-.198.05-.372-.025-.521-.074-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.009-.372-.011-.57-.011-.198 0-.52.074-.793.372-.272.297-1.04 1.016-1.04 2.479 0 1.463 1.065 2.877 1.213 3.075.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.693.626.712.227 1.36.195 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414-.074-.124-.272-.198-.57-.347M11.99 21.79h-.004a9.86 9.86 0 0 1-5.031-1.377l-.361-.214-3.742.982.999-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.242c.002-5.45 4.437-9.884 9.888-9.884a9.82 9.82 0 0 1 6.988 2.899 9.83 9.83 0 0 1 2.894 6.99c-.002 5.45-4.437 9.884-9.886 9.884M20.413 3.48A11.815 11.815 0 0 0 11.99 0C5.42 0 .073 5.346.071 11.916c-.001 2.1.547 4.15 1.588 5.963L0 24l6.283-1.648a11.9 11.9 0 0 0 5.701 1.451h.005c6.57 0 11.916-5.346 11.919-11.916A11.84 11.84 0 0 0 20.413 3.48"/>
+              </svg>
+              <span className="hero-whatsapp-label">{heroWhatsAppHref ? 'Escríbenos por WhatsApp' : <>WhatsApp<small>Número por confirmar</small></>}</span>
+            </a>
           </div>
           <a className="hero-advice" href="#asesor">¿No sabes qué corte elegir? <span>Asesoramiento previo</span> <ArrowDown size={15} aria-hidden="true"/></a>
         </div>

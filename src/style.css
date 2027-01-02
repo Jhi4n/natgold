@@ -1301,3 +1301,19 @@ header > .icon {
 .natgold-site .brand-full { display:block; width:100%; height:auto; }
 @media(max-width:759px) { .natgold-site .site-header .brand { width:clamp(106px,32vw,140px); } .natgold-site .brand-horizontal { max-height:42px; } }
 @media(max-width:360px) { .natgold-site .site-header .brand { width:105px; } }
+
+/* CTA de WhatsApp reconocible, diferenciada del botón dorado de combos. */
+.natgold-site .hero-actions > .hero-whatsapp-cta {
+  display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  background:#25d366; border:1px solid #42e57c; color:#092b17;
+  box-shadow:0 4px 20px #25d36626; font-weight:750;
+}
+.natgold-site .hero-actions > .hero-whatsapp-cta:hover { background:#32e074; }
+.natgold-site .hero-actions > .hero-whatsapp-cta:focus-visible { outline:2px solid #e5ffed; outline-offset:4px; }
+.natgold-site .hero-actions > .hero-whatsapp-cta .hero-whatsapp-icon { width:23px; height:23px; flex:none; }
+.natgold-site .hero-whatsapp-label { display:block; line-height:1.2; }
+.natgold-site .hero-whatsapp-label small { display:block; font-size:10px; font-weight:600; margin-top:3px; color:inherit; }
+@media(max-width:759px) {
+  .natgold-site .hero-actions > .hero-whatsapp-cta { gap:7px; text-align:center; }
+  .natgold-site .hero-actions > .hero-whatsapp-cta .hero-whatsapp-icon { width:20px; height:20px; }
+}
