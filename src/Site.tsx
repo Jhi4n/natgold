@@ -121,7 +121,7 @@ function SiteBottomNav({ path }: { path: string }) {
   }, []);
   const activeHref = path === staticRoutes.home
     ? ['#estilos','#asesor'].includes(hash) ? `${staticRoutes.home}#estilos`
-      : hash === '#servicios' ? staticRoutes.services
+      : ['#servicios','#combos'].includes(hash) ? staticRoutes.services
       : ['#ofertas','#promociones'].includes(hash) ? staticRoutes.promotions : staticRoutes.home
     : path.startsWith(`${staticRoutes.services}/`) ? staticRoutes.services : path;
   return <nav className="site-bottom-nav" aria-label="Navegación inferior">
